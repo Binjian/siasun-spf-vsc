@@ -1,0 +1,7 @@
+NOP
+// Count three iterations without moving the robot or writing outputs.
+SET I1 0
+L10
+ADD I1 1
+IF I1<3 L10
+END

@@ -1,0 +1,163 @@
+{
+  "name": "siasun-spf",
+  "displayName": "SPF Assistant for SIASUN",
+  "icon": "media/icon.png",
+  "description": "Write SIASUN RC4 and RC5 robot programs with offline syntax checks, snippets, instruction help, and optional AI drafting.",
+  "version": "0.1.0",
+  "publisher": "spf-tools-local",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters",
+    "AI"
+  ],
+  "keywords": [
+    "siasun",
+    "spf",
+    "robot",
+    "rc4",
+    "rc5"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "test": "npm run compile && node --test test/*.test.js",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package --allow-missing-repository --skip-license",
+    "publish:marketplace": "vsce publish --allow-missing-repository --skip-license",
+    "build:parsers": "node scripts/build-parsers.js",
+    "test:host": "npm run compile && node scripts/test-host.js",
+    "test:vsix": "node scripts/test-host.js --vsix"
+  },
+  "dependencies": {
+    "web-tree-sitter": "0.25.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/vscode": "1.96.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "~5.9.3",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Local language features work in Restricted Mode. Backend requests and credentials require a trusted workspace."
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "siasun-spf",
+        "aliases": [
+          "SIASUN SPF",
+          "SIASUN Script Language",
+          "siasun-spf"
+        ],
+        "extensions": [
+          ".spf",
+          ".SPF"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "siasun-spf",
+        "scopeName": "source.siasun-spf",
+        "path": "./syntaxes/spf.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "siasunSpf.newProgram",
+        "title": "New Program",
+        "category": "SIASUN SPF"
+      },
+      {
+        "command": "siasunSpf.selectDialect",
+        "title": "Select Dialect for This File",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf"
+      },
+      {
+        "command": "siasunSpf.ask",
+        "title": "Ask About SPF",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.draft",
+        "title": "Draft Program",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.setApiKey",
+        "title": "Set Backend API Key",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.clearApiKey",
+        "title": "Clear Backend API Key",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "siasunSpf.ask",
+          "when": "editorLangId == siasun-spf && isWorkspaceTrusted",
+          "group": "siasunSpf@0"
+        },
+        {
+          "command": "siasunSpf.draft",
+          "when": "editorLangId == siasun-spf && isWorkspaceTrusted",
+          "group": "siasunSpf@1"
+        },
+        {
+          "command": "siasunSpf.selectDialect",
+          "when": "editorLangId == siasun-spf",
+          "group": "siasunSpf@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SIASUN SPF",
+      "properties": {
+        "siasunSpf.dialect": {
+          "type": "string",
+          "enum": [
+            "rc5",
+            "rc4"
+          ],
+          "default": "rc5",
+          "scope": "resource",
+          "description": "Default controller dialect for syntax, completion and backend requests. Change it per file with the status bar."
+        },
+        "siasunSpf.diagnostics": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Check SPF syntax and local jump targets while editing."
+        },
+        "siasunSpf.backendUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Optional llm-backend base URL. Use HTTPS, or HTTP on loopback, for example http://127.0.0.1:40000. Leave empty for offline use."
+        }
+      }
+    }
+  }
+}

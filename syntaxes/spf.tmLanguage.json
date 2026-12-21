@@ -1,0 +1,36 @@
+{
+  "name": "SIASUN Script Language",
+  "scopeName": "source.siasun-spf",
+  "patterns": [
+    { "name": "comment.line.double-slash.siasun-spf", "match": "//.*$" },
+    { "name": "comment.line.semicolon.siasun-spf", "match": ";.*$" },
+    { "name": "comment.line.exclamation.siasun-spf", "match": "!(?=\\s|$).*$" },
+    { "name": "string.quoted.double.siasun-spf", "begin": "\"", "end": "\"" },
+    { "name": "keyword.control.directive.siasun-spf", "match": "^\\s*#(?:JOB|INFO|EXTPARAM|INST|PARAM)\\b" },
+    { "name": "entity.name.label.siasun-spf", "match": "\\bL[0-9]+\\b" },
+    {
+      "name": "keyword.control.siasun-spf",
+      "match": "\\b(?:NOP|END|IF|THEN|ELSEIF|ELSE|ENDIF|FOR|STEP|ENDFOR|WHILE|ENDWHILE|SWITCH|CASE|DEFAULT|ENDSWITCH|SELECT|BREAK|CONTINUE|LABEL|GOTO|CALL|RET|RESUME|PAUSE|START_BG|STOP_BG|IRQON|IRQOFF)\\b"
+    },
+    {
+      "name": "support.function.motion.siasun-spf",
+      "match": "\\b(?:MOVJ|MOVL|MOVC|MOVS|MOVSPI|MOVCIRA|JUMP|JUMPL|ARMCHANGE|ARCL|STUDJ|STUDL|GLUEL|SPRL|FDSJ)\\b"
+    },
+    {
+      "name": "variable.other.register.siasun-spf",
+      "match": "\\b(?:PR|P|I|R|H|B|S|DI|DO|AI|AO|G[IO][BHIF])(?=\\[)|\\b(?:PR|P|I|R|B|Str|SI|SR|AI|AO|(?:IN|OT|OUT|AIN|AOUT|IG|OG|IGH|OGH|IGFA|OGFA|S|LS)#)[0-9]+\\b"
+    },
+    {
+      "name": "support.function.siasun-spf",
+      "match": "\\b(?:SET|SETP|GETP|SETFRAME|SETEXTAXIS|CLEAR|PAYLOAD|ADD|SUB|MUL|DIV|INC|DEC|INT|SQRT|SIN|COS|TAN|ATAN2?|MAX|MIN|LOG|POW|ABS|INV|IN|OUT|OUT_P|OUT_T|PULSE|WAIT|DELAY|ANIN|ANOUT|AIN|AOUT|UALM|USERALM|ARCON|ARCOFF|SEARCHON|SEARCHOFF|CNVGETOBJ|CNVREF|A[0-9]+_[A-Z]+)\\b"
+    },
+    { "name": "variable.other.property.siasun-spf", "match": "(?<=\\.)(?:[xyzXYZ]|rz|RZ|[jJ][1-4])\\b" },
+    {
+      "name": "variable.parameter.siasun-spf",
+      "match": "\\b(?:V|VJ|VL|VC|ACC|CNT|FINE|TF|UF|ET|T|DIS|FRAME|OFFSET|INTERLOCK|GUN|PROGNo|SEARCHING|CODE)\\b"
+    },
+    { "name": "constant.language.siasun-spf", "match": "\\b(?:ON|OFF|TRUE|FALSE)\\b" },
+    { "name": "constant.numeric.siasun-spf", "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b" },
+    { "name": "keyword.operator.siasun-spf", "match": "\\b(?:AND|OR|NOT)\\b|!=|==|<=|>=|[=<>+*/&|^:-]" }
+  ]
+}

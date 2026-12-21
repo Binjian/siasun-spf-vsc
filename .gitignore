@@ -1,0 +1,10 @@
+# The parent repository ignores JSON globally.
+!package.json
+!package-lock.json
+!tsconfig.json
+!language-configuration.json
+!syntaxes/*.json
+!.vscode/*.json
+node_modules/
+out/
+*.vsix
