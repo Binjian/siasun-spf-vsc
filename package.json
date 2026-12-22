@@ -4,8 +4,8 @@
   "icon": "media/icon.png",
   "description": "Write SIASUN RC4 and RC5 robot programs with offline syntax checks, snippets, instruction help, and optional AI drafting.",
   "version": "0.1.0",
-  "publisher": "spf-tools-local",
-  "license": "UNLICENSED",
+  "publisher": "robot-tools",
+  "license": "SEE LICENSE IN LICENSE.txt",
   "private": true,
   "engines": {
     "vscode": "^1.96.0"
