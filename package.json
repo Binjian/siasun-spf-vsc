@@ -3,7 +3,7 @@
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
   "description": "Write SIASUN RC4 and RC5 robot programs with offline syntax checks, snippets, instruction help, and optional AI drafting.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "robot-tools",
   "license": "SEE LICENSE IN LICENSE.txt",
   "private": true,
@@ -41,7 +41,7 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/vscode": "1.96.0",
-    "@vscode/vsce": "4.1.1",
+    "@vscode/vsce": "^3.9.1",
     "typescript": "~5.9.3",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.2.0"
