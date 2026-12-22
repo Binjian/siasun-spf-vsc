@@ -4,10 +4,10 @@ The subproject builds independently. Normal builds need Node.js 22 or newer and 
 
 ## Build and test
 
-From the repository root, run the following commands.
+In a standalone `siasun-spf-vsc` clone, run the following commands from its root.
+In an `llm-backend` checkout, first run `cd vendors/siasun-spf-vsc`.
 
 ```sh
-cd vendors/siasun-spf
 npm ci
 npm test
 npm run package
@@ -32,7 +32,7 @@ code --install-extension ./siasun-spf-0.1.0.vsix
 
 ## Test the optional backend
 
-The unit suite uses simulated responses. For a deployment check, start the configured server with `uv run llm-backend` from the parent repository root, or use an approved existing deployment. Follow the [extension setup](../README.md#optional-online-assistance). The default local service address is `http://127.0.0.1:40000`. The server needs its normal knowledge base, model and validation dependencies.
+The unit suite uses simulated responses. For a deployment check, start the configured server with `uv run llm-backend` from the `llm-backend` repository root, or use an approved existing deployment. Follow the [extension setup](../README.md#optional-online-assistance). The default local service address is `http://127.0.0.1:40000`. The server needs its normal knowledge base, model and validation dependencies.
 
 1. Ask how to increment an integer register. Verify the result opens in a separate plain-text editor. The client sends `POST /iqav1`.
 2. Draft a three-iteration counter without motion or I/O. Verify a new untitled file opens under the selected dialect. The client creates a session at `POST /coding/sessions`, then consumes `POST /coding_generic/sessions/{session_id}/stream`. It uses the last corrected source and matching successful validation.

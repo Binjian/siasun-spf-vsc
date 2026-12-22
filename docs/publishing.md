@@ -13,14 +13,14 @@ same file. **Only step 6 submits a release.**
 ## 1. Set up the release terminal
 
 Use Node.js 22 or newer, npm, desktop VS Code 1.96 or newer, and `unzip`.
-The commands below use Bash or Zsh. Start at the repository root and keep
-the same terminal open throughout. If the terminal sets
+The commands below use Bash or Zsh. Start in the root of your `siasun-spf-vsc`
+clone. In an `llm-backend` checkout, run `cd vendors/siasun-spf-vsc` first.
+Keep the same terminal open throughout. If the terminal sets
 [`NODE_TLS_REJECT_UNAUTHORIZED` to `0`](https://nodejs.org/api/cli.html#node_tls_reject_unauthorizedvalue),
 run `unset NODE_TLS_REJECT_UNAUTHORIZED` to restore certificate checks before
 installing packages or signing in.
 
 ```sh
-cd vendors/siasun-spf
 node --version
 npm --version
 code --version
@@ -55,7 +55,7 @@ See Microsoft's [publisher setup](https://code.visualstudio.com/api/working-with
    available. Keep `private: true` to prevent accidental npm publication.
    Marketplace publication uses `vsce`.
 2. Obtain the distribution terms approved for this extension. Save them as
-   `vendors/siasun-spf/LICENSE.txt`, set `"license": "SEE LICENSE IN LICENSE.txt"`
+   `LICENSE.txt` next to `package.json`, set `"license": "SEE LICENSE IN LICENSE.txt"`
    in the manifest and add the line `!LICENSE.txt` to
    [.vscodeignore](../.vscodeignore). Keep both existing third-party license
    entries for the parsers and `web-tree-sitter`.
