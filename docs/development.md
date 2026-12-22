@@ -46,15 +46,6 @@ Only maintainers updating the grammars need that checkout and Clang with WebAsse
 
 ## Publish to Visual Studio Marketplace
 
-The local package uses the placeholder publisher `spf-tools-local`. An extension's identity combines publisher and name. Choose both before the first public release. A different publisher creates a separate installation, so remove the local test build if you later install a public build under another ID.
+Follow the [step-by-step Marketplace publishing tutorial](publishing.md) for a first release or an update. It covers the publisher ID, distribution license, VSIX inspection, browser and CLI publishing, and verification in a fresh VS Code profile.
 
-1. Follow Microsoft's [publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) to register a publisher you control and configure authentication. Check that the name is available.
-2. Set `publisher` in `package.json` to that ID. Add a public repository URL if available. The extension source currently has no distribution license (`UNLICENSED`). Choose the terms you intend to offer, update the manifest, and add the license file to the VSIX allowlist. Preserve the two third-party notices. The npm `private` flag prevents accidental publication to the npm registry.
-3. Set a new version for each update with `npm version patch --no-git-tag-version`, update the changelog and rebuild. Run the tests, inspect the package with `npx vsce ls`, and install-test that exact VSIX.
-4. Authenticate with `npx vsce login YOUR_PUBLISHER_ID` or a supported CI credential. Keep Marketplace credentials separate from the backend key. Publish the reviewed package with the command below, replacing the filename if the version changed.
-
-```sh
-npm run publish:marketplace -- --packagePath ./siasun-spf-0.1.0.vsix
-```
-
-Packaging and testing never publish the extension.
+Packaging and testing never publish the extension. The local build uses `spf-tools-local` and `UNLICENSED`. Replace both before public distribution.
