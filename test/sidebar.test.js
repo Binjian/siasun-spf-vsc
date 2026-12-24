@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Sidebar, registerSidebar } = require('../out/sidebar');
+const { Sidebar, registerReviews, registerSidebar } = require('../out/sidebar');
 const { WorkspaceClient } = require('../out/workspaces');
 
 function conversation(t) {
@@ -70,7 +70,8 @@ function conversation(t) {
     });
   }
   state.panel = new Sidebar(vscode, secrets, () => state.source, data => state.messages.push(data),
-    (dialect, content) => state.programs.push({ dialect, content }));
+    (dialect, content) => state.programs.push({ dialect, content }),
+    (source, annotated) => { state.comparison = { source, annotated }; });
   return state;
 }
 
@@ -82,7 +83,10 @@ test('the bundled webview permits only a nonce script and local styles, never se
   const extensionUri = path.join(__dirname, '..');
   registerSidebar({
     commands: { registerCommand: noop }, Uri: { joinPath: path.join },
-    workspace: { onDidGrantWorkspaceTrust: noop, onDidChangeConfiguration: noop },
+    workspace: {
+      onDidGrantWorkspaceTrust: noop, onDidChangeConfiguration: noop,
+      registerTextDocumentContentProvider: noop, onDidCloseTextDocument: noop,
+    },
     window: {
       registerWebviewViewProvider(id, provider) {
         assert.equal(id, 'siasunSpf.assistant');
@@ -229,4 +233,68 @@ test('cancellation and changes of account discard late data', async t => {
     if (action === 'stop') assert.match(app.view().error, /cancelled/);
     else assert.equal(app.view().account, undefined);
   }
+});
+
+test('analysis requires an explicit source choice and uses the confirmed snapshot without file metadata', async t => {
+  const app = conversation(t);
+  await app.connect();
+  await app.send('mode', { mode: 'analysis' });
+  const input = { prompt: 'fake webview source', dialect: 'rc4' };
+  await app.send('send', input);
+  assert.match(app.view().error, /Open an SPF file/);
+  let file = 'NOP\nSET I1 42\nEND';
+  app.source.document = { fileName: '/private/work/test.spf', getText: () => file };
+  app.choice = undefined;
+  await app.send('send', input);
+  assert.ok(!app.calls.some(([name]) => name === 'create'));
+  assert.deepEqual(app.dialogs.at(-1).choices, ['Send Selection', 'Send Active File']);
+  assert.ok(app.dialogs.at(-1).message.includes(app.url));
+  assert.ok(!app.dialogs.at(-1).options.detail.includes('/private/'));
+  app.turn = { ...app.turn, prompt: app.source.selection, original: app.source.selection, annotated: '// Counter\nSET I1 42' };
+  app.choice = 'Send Selection';
+  await app.send('send', input);
+  assert.equal(app.calls.at(-1)[1], 'analysis');
+  assert.equal(app.calls.at(-1)[3].prompt, app.source.selection);
+  assert.ok(!JSON.stringify(app.calls).includes('test.spf'));
+  assert.ok(!JSON.stringify(app.messages).includes('// Counter'));
+  assert.ok(app.view().turns[0].canCompare);
+  await app.send('compare', { index: 0, annotated: 'fake webview source' });
+  assert.deepEqual(app.comparison, { source: app.source.selection, annotated: app.turn.annotated });
+  const original = file;
+  app.vscode.window.showWarningMessage = () => { file = 'Changed'; return 'Send Active File'; };
+  app.turn = { ...app.turn, status: 'Partial' };
+  await app.send('send', input);
+  assert.equal(app.calls.at(-1)[3].prompt, original);
+  assert.ok(!app.view().turns[1].canCompare);
+  app.comparison = undefined;
+  await app.send('compare', { index: 1 });
+  assert.equal(app.comparison, undefined);
+  app.source.selection = '';
+  file = 'x'.repeat(32001);
+  await app.send('send', input);
+  assert.match(app.view().error, /32,000/);
+});
+
+test('review diffs use read-only virtual documents with disposable source snapshots', async () => {
+  let read, close, args;
+  const compare = registerReviews({
+    workspace: {
+      registerTextDocumentContentProvider: (_scheme, provider) => { read = provider.provideTextDocumentContent; },
+      onDidCloseTextDocument: handler => { close = handler; },
+    },
+    commands: { executeCommand: (...command) => { args = command; } },
+    Uri: { parse: value => value },
+  }, { subscriptions: [] });
+  await compare('Confirmed', '// Comment\nConfirmed');
+  const [command, left, right] = args;
+  assert.equal(command, 'vscode.diff');
+  assert.match(left, /^siasun-spf-review:\//);
+  assert.match(right, /^siasun-spf-review:\//);
+  assert.ok(!left.includes('Confirmed'));
+  assert.equal(read(left), 'Confirmed');
+  assert.equal(read(right), '// Comment\nConfirmed');
+  close({ uri: left });
+  close({ uri: right });
+  assert.equal(read(left), undefined);
+  assert.equal(read(right), undefined);
 });

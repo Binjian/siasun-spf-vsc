@@ -70,13 +70,18 @@
 
   function renderTurn(turn, index, mode) {
     const row = element('article');
-    row.append(element('div', turn.prompt, 'question message'));
+    if (mode === 'analysis') {
+      const source = element('details');
+      source.append(element('summary', 'Submitted source'), element('pre', turn.prompt));
+      row.append(source);
+    } else row.append(element('div', turn.prompt, 'question message'));
     const pending = turn.status === 'AwaitingSelection';
     row.append(element('h3', [turn.dialect.toUpperCase(), turn.category, pending ? 'Choose a category' : turn.status]
       .filter(Boolean).join(' · ')));
     if (mode === 'template' && !pending) row.append(element('h4', 'Template and explanation'));
     if (mode !== 'generic' || !turn.programs.length) row.append(element('div', turn.text, 'message'));
     if (turn.status === 'Complete') {
+      if (turn.canCompare) row.append(button('Compare annotations', () => post('compare', { index })));
       turn.programs.forEach((draft, program) => {
         const title = mode === 'template' ? 'Expanded program ' + (program + 1) : 'Draft program';
         row.append(element('h4', title), element('pre', draft.code));
@@ -104,8 +109,9 @@
     const active = renderService(state);
     const conversation = active && !historyOpen;
     const pending = mode === 'template' && turns.at(-1)?.status === 'AwaitingSelection';
-    visible('prompt', !pending);
-    set('send', pending ? 'Choose category' : 'Send');
+    const analysis = mode === 'analysis';
+    visible('prompt', !pending && !analysis);
+    set('send', analysis ? 'Analyze source' : pending ? 'Choose category' : 'Send');
     prompt.placeholder = mode === 'general' ? 'Ask about SIASUN SPF…' : 'Describe the program…';
     if (clearPrompt) prompt.value = '';
     get('mode').replaceChildren(...modes.map(m => new Option(m.label, m.id, false, m.id === mode)));
@@ -126,6 +132,7 @@
         general: 'Ask about an instruction or a programming task. You can include selected SPF source when you confirm.',
         generic: 'Describe a program to draft. You can review validated code in a new, unsaved SPF editor.',
         template: 'Describe your task, then choose a template category. Review expanded programs separately from the template.',
+        analysis: 'Open an SPF file. Choose whether to send the selection or entire file, then compare annotations in a read-only view.',
       };
       get('turns').append(element('p', tips[mode], 'muted'));
     }
@@ -139,7 +146,7 @@
     get('dialect').disabled = busy || pending;
     if (clearPrompt) {
       content.scrollTop = content.scrollHeight;
-      if (conversation) (pending ? get('send') : prompt).focus();
+      if (conversation) (pending || analysis ? get('send') : prompt).focus();
     }
   }
 

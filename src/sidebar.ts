@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import type * as VSCode from 'vscode';
-import { configuredBase, confirmPrompt, maxInput, secretId } from './assistant';
+import { configuredBase, confirmPrompt, maxInput, retention, secretId } from './assistant';
 import { Account, getAccount, isPublic } from './backend';
 import type { Dialect } from './catalog';
 import { Mode, Session, Turn, WorkspaceClient } from './workspaces';
@@ -10,10 +11,12 @@ const modes = [
   { id: 'general', label: 'Knowledge base', capability: 'knowledge_base' },
   { id: 'generic', label: 'Generic coding', capability: 'coding' },
   { id: 'template', label: 'Template programming', capability: 'program_rag' },
+  { id: 'analysis', label: 'Source analysis', capability: 'coding_analysis' },
 ] as const;
 const viewId = 'siasunSpf.assistant';
 type Source = () => { dialect: Dialect; selection: string; document?: VSCode.TextDocument };
 type OpenProgram = (dialect: Dialect, content: string) => Promise<void>;
+type Compare = (source: string, annotated: string) => Promise<void>;
 type Message = Record<string, unknown>;
 
 // The webview is a renderer. Credentials, session IDs, cursors and authoritative
@@ -36,6 +39,7 @@ export class Sidebar {
     private current: Source,
     private post: (message: Message) => void,
     private openProgram: OpenProgram,
+    private compare: Compare,
   ) {
     this.dialect = current().dialect;
   }
@@ -51,7 +55,9 @@ export class Sidebar {
       account: this.account, modes: this.available(), mode: this.mode, dialect: this.dialect,
       historyOpen: this.historyOpen, sessions: this.sessions.map(s => s.title),
       more: !!this.cursor, title: this.session?.title,
-      turns: this.turns.map(({ id, ...display }) => display),
+      turns: this.turns.map(({ id, original, annotated, ...display }) => ({
+        ...display, canCompare: !!original && !!annotated && display.status === 'Complete',
+      })),
       busy: !!this.pending, error, clearPrompt,
     });
   }
@@ -132,6 +138,15 @@ export class Sidebar {
         this.historyOpen = false;
         return this.render();
       }
+      if (action === 'compare' && !this.historyOpen && this.mode === 'analysis') {
+        const { index } = data;
+        if (typeof index !== 'number' || !Number.isInteger(index)) return;
+        const turn = this.turns[index];
+        if (turn?.status === 'Complete' && turn.original && turn.annotated) {
+          await this.compare(turn.original, turn.annotated);
+        }
+        return;
+      }
       if (action === 'open' && !this.historyOpen) {
         const { index, program } = data;
         if (typeof index !== 'number' || typeof program !== 'number' ||
@@ -192,12 +207,40 @@ export class Sidebar {
     }
   }
 
+  private async confirmAnalysis(url: string, dialect: Dialect) {
+    const { selection, document } = this.current();
+    if (!document) throw new Error('Open an SPF file or select SPF source in the active editor.');
+    // Capture the exact text before confirmation. Do not re-read the editor after approval.
+    const file = document.getText();
+    const valid = (source: string) => !!source.trim() && source.length <= maxInput;
+    const choices = [];
+    const details = [retention, basename(document.fileName) + ' · The file name and path stay local.'];
+    if (valid(selection)) {
+      choices.push('Send Selection');
+      details.push('Selection · ' + selection.length + ' characters');
+    }
+    if (valid(file)) {
+      choices.push('Send Active File');
+      details.push('Entire file · ' + file.length + ' characters');
+    }
+    if (!choices.length) throw new Error('Select 1–32,000 characters of SPF source.');
+    const choice = await this.vscode.window.showWarningMessage(
+      'Analyze ' + dialect.toUpperCase() + ' source on ' + url + '?',
+      { modal: true, detail: details.join('\n\n') }, ...choices);
+    if (!choice || !choices.includes(choice)) return;
+    return {
+      prompt: choice === 'Send Selection' ? selection : file, dialect, turnId: undefined,
+      title: dialect.toUpperCase() + ' analysis · ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+    };
+  }
+
   private async prepare(client: WorkspaceClient, url: string, data: Message, signal: AbortSignal) {
     const last = this.turns.at(-1);
     const pending = this.mode === 'template' && last?.status === 'AwaitingSelection' ? last : undefined;
     const dialect = pending?.dialect ?? data.dialect;
     const prompt = pending?.prompt ?? data.prompt;
     if (dialect !== 'rc4' && dialect !== 'rc5') return;
+    if (this.mode === 'analysis') return this.confirmAnalysis(url, dialect);
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > maxInput) {
       throw new Error('Enter 1–32,000 characters.');
     }
@@ -284,10 +327,38 @@ export class Sidebar {
   }
 }
 
+// Virtual text documents make both sides of the diff read-only. The submitted
+// snapshot remains the baseline even if the active editor changes during analysis.
+export function registerReviews(vscode: typeof VSCode, context: VSCode.ExtensionContext): Compare {
+  const snapshots = new Map<string, string>();
+  const scheme = 'siasun-spf-review';
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider(scheme, {
+      provideTextDocumentContent: uri => snapshots.get(uri.toString()),
+    }),
+    vscode.workspace.onDidCloseTextDocument(document => snapshots.delete(document.uri.toString())),
+  );
+  return async (source, annotated) => {
+    const root = scheme + ':/' + randomUUID();
+    const left = vscode.Uri.parse(root + '/Submitted.txt');
+    const right = vscode.Uri.parse(root + '/Annotated.txt');
+    snapshots.set(left.toString(), source);
+    snapshots.set(right.toString(), annotated);
+    try {
+      await vscode.commands.executeCommand('vscode.diff', left, right, 'SPF analysis · Submitted ↔ Annotated', { preview: false });
+    } catch (error) {
+      snapshots.delete(left.toString());
+      snapshots.delete(right.toString());
+      throw error;
+    }
+  };
+}
+
 export function registerSidebar(
   vscode: typeof VSCode, context: VSCode.ExtensionContext, current: Source, openProgram: OpenProgram,
 ) {
   const { window, workspace, commands } = vscode;
+  const compare = registerReviews(vscode, context);
   context.subscriptions.push(
     commands.registerCommand('siasunSpf.openAssistant', () => commands.executeCommand(viewId + '.focus')),
     window.registerWebviewViewProvider(viewId, {
@@ -296,7 +367,7 @@ export function registerSidebar(
         const root = vscode.Uri.joinPath(context.extensionUri, 'media');
         webview.options = { enableScripts: true, localResourceRoots: [root] };
         const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(root, name)).toString();
-        const panel = new Sidebar(vscode, context.secrets, current, message => void webview.postMessage(message), openProgram);
+        const panel = new Sidebar(vscode, context.secrets, current, message => void webview.postMessage(message), openProgram, compare);
         const listeners = [
           panel,
           webview.onDidReceiveMessage(message => panel.receive(message)),
