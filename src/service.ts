@@ -45,16 +45,16 @@ export class SpfDocument {
     ));
   }
 
-  completions(position: Position): CompletionItem[] {
+  completions(position: Position, snippets: boolean): CompletionItem[] {
     const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
     if (!/^\s*\w*$/.test(prefix) || this.ignored(this.doc.offsetAt(position))) return [];
-    return catalog(this.dialect).filter(entry => entry.snippet).map(entry => ({
+    return catalog(this.dialect).flatMap(entry => entry.snippet ? [{
       label: entry.label,
       kind: CompletionItemKind.Snippet,
       detail: this.dialect.toUpperCase() + ' · ' + entry.description,
-      insertText: entry.snippet,
-      insertTextFormat: InsertTextFormat.Snippet,
-    }));
+      insertText: snippets ? entry.snippet : snippetExample(entry.snippet),
+      insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+    }] : []);
   }
 
   hover(position: Position): Hover | null {

@@ -2,6 +2,7 @@
 
 ## 0.2.0 (unreleased)
 
+- Export the offline server as a standalone executable with Emacs and Neovim setup guides. Clients without snippet support receive completions with plain text operands.
 - Bundle a local language server for RC4 and RC5 linting, completion, hover help, definitions and document symbols.
 - Add **Format Document** and **Format Selection** with dialect-aware indentation and spacing. Use VS Code's `editor.formatOnSave` setting to opt into formatting on save.
 

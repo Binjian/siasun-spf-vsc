@@ -2,6 +2,19 @@
 
 Write SIASUN Script Language (`.spf`) programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions and program drafts.
 
+## Emacs and Neovim
+
+The standalone `siasun-spf-lsp` executable provides the same offline language
+features over stdio. One installation serves both editors. The Linux x86-64
+archive includes the runtime, both parsers, editor configurations and examples.
+The optional AI commands remain in VS Code.
+
+- [Install with Emacs and Eglot](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/docs/emacs.md)
+- [Install with Neovim's built-in LSP client](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/docs/neovim.md)
+
+In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
+26.9 or newer. See `docs/development.md` for the distribution checks.
+
 ## First program
 
 1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.2.0.vsix`. Use VS Code 1.96 or later.

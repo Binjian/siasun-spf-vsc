@@ -33,6 +33,9 @@
     "package": "vsce package --allow-missing-repository --skip-license",
     "publish:marketplace": "vsce publish --allow-missing-repository --skip-license",
     "build:parsers": "node scripts/build-parsers.js",
+    "build:lsp": "npm run compile && node scripts/build-lsp.js",
+    "package:lsp": "npm run build:lsp && npm run test:lsp && node scripts/package-lsp.js",
+    "test:lsp": "node test/server.test.js --standalone",
     "test:host": "npm run compile && node scripts/test-host.js",
     "test:vsix": "node scripts/test-host.js --vsix"
   },

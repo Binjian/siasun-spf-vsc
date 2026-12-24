@@ -1,14 +1,35 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { EventEmitter, once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
-const { createProtocolConnection, TextDocumentSyncKind } = require('vscode-languageserver/node');
+const { createProtocolConnection, InsertTextFormat, TextDocumentSyncKind } = require('vscode-languageserver/node');
 const { TextDocument } = require('vscode-languageserver-textdocument');
 
+function launch(t) {
+  if (!process.argv.includes('--standalone')) {
+    return spawn(process.execPath, [require.resolve('../out/server'), '--stdio'], {
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+  }
+  // Exercise the exact distribution binary away from node_modules and the WASM files.
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'spf-standalone-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }));
+  const name = process.platform === 'win32' ? 'siasun-spf-lsp.exe' : 'siasun-spf-lsp';
+  const binary = path.join(cwd, name);
+  fs.copyFileSync(path.join(__dirname, '../dist', name), binary);
+  const options = { cwd, env: { ...process.env, PATH: '', NODE_PATH: '' } };
+  const run = flag => execFileSync(binary, [flag], { ...options, encoding: 'utf8', timeout: 5000 });
+  assert.equal(run('--version').trim(), 'siasun-spf-lsp ' + require('../package.json').version);
+  assert.match(run('--help'), /--stdio/);
+  assert.match(run('--licenses'), /web-tree-sitter/);
+  return spawn(binary, ['--stdio'], { ...options, stdio: ['pipe', 'pipe', 'inherit'] });
+}
+
 test('stdio server keeps settings, incremental edits and diagnostics scoped to each document', { timeout: 10000 }, async t => {
-  const server = spawn(process.execPath, [require.resolve('../out/server'), '--stdio'], {
-    stdio: ['pipe', 'pipe', 'inherit'],
-  });
+  const server = launch(t);
   const rpc = createProtocolConnection(server.stdout, server.stdin);
   t.after(() => {
     rpc.dispose();
@@ -60,6 +81,12 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   const request = (method, params) => rpc.sendRequest('textDocument/' + method, {
     textDocument: { uri: modern }, ...params,
   });
+  // Plain Eglot installations do not advertise snippet support.
+  const items = await request('completion', { position: { line: 2, character: 0 } });
+  const loop = items.find(item => item.label === 'FOR');
+  assert.equal(loop.insertTextFormat, InsertTextFormat.PlainText);
+  assert.match(loop.insertText, /^FOR I\[1\] = 1 I\[1\] <= 3 STEP 1/);
+  assert.doesNotMatch(loop.insertText, /\$/);
   assert.equal(await request('hover', { position: { line: 1, character: 4 } }), null);
   const updated = nextIssues(modern);
   const insert = { line: 4, character: 0 };

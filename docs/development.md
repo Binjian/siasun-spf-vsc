@@ -32,6 +32,37 @@ code --install-extension ./siasun-spf-0.2.0.vsix
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
 
+## Standalone language server
+
+Build on the target OS and architecture. This step requires `tar` and a
+Node.js distribution with the [single-executable virtual file system](https://nodejs.org/api/single-executable-applications.html#virtual-file-system-vfs-for-assets)
+available since Node.js 26.9. Use the official Node.js distribution or set
+`NODE_LICENSE_FILE` to its matching full license file if it is installed
+outside the usual location. The VS Code build still supports Node.js 22.
+
+From the extension directory on Linux x86-64, run the following commands.
+
+```sh
+npm ci
+npm test
+npm run package:lsp
+cd dist
+./siasun-spf-lsp --version
+sha256sum -c siasun-spf-lsp-0.2.0-linux-x64.tar.gz.sha256
+tar -tzf siasun-spf-lsp-0.2.0-linux-x64.tar.gz
+```
+
+`npm run build:lsp` embeds the compiled server, runtime dependencies, WASM
+parsers and notices. `npm run test:lsp` runs the protocol suite against a copy
+in an empty directory with an empty executable search path. `npm run package:lsp`
+runs both steps and creates the archive and checksum. Git ignores `dist/`.
+Distribute the archive and checksum together. The archive contains the
+[Emacs](emacs.md) and [Neovim](neovim.md) guides and sample configurations.
+
+The Linux x86-64 build uses glibc 2.28 or newer and requires the system
+`libstdc++`, `libgcc_s` and `libatomic.so.1` libraries. End users only need
+the executable and their editor. Use `--licenses` for the embedded notices.
+
 ## Test the optional backend
 
 The unit suite uses simulated responses. For a deployment check, start the configured server with `uv run llm-backend` from the `llm-backend` repository root, or use an approved existing deployment. Follow the [extension setup](../README.md#optional-online-assistance). The default local service address is `http://127.0.0.1:40000`. The server needs its normal knowledge base, model and validation dependencies.

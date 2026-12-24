@@ -1,4 +1,4 @@
-# SPF language tooling for VS Code
+# SPF language tooling for VS Code, Emacs and Neovim
 
 Version 0.1.1 provides offline linting and navigation through VS Code providers.
 The 0.2.0 build moves those features into a bundled language server and adds
@@ -25,6 +25,9 @@ formatting for both RC4 and RC5. Marketplace publication is a separate step.
    and grammars in one VSIX. Standard VS Code [formatter settings](../README.md#formatting)
    control formatting on save. Existing dialect and diagnostic settings carry
    over from 0.1.1.
+5. **Distribute the server independently.** [Package the standalone executable](development.md#standalone-language-server)
+   and verify the example configurations in [Emacs](emacs.md) and [Neovim](neovim.md).
+   Return plain text completions when a client lacks snippet support.
 
 ## Before release
 
@@ -40,7 +43,6 @@ the source build and the packaged extension in an isolated editor profile.
 | Format a malformed, oversized or timed-out job | The document remains unchanged. |
 | Enable format on save for SPF | Saving applies the same formatting as **Format Document**. |
 
-After verification, record the extension revision in the parent repository
-and use the tested VSIX for distribution. A standalone server command,
-additional editor clients, controller-specific register checks and cross-file
-job analysis remain future work.
+After verification, record the revision in the parent repository and distribute
+the tested VSIX and standalone archive separately. Controller-specific register
+checks and cross-file job analysis remain future work.

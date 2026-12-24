@@ -7,9 +7,11 @@ const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
 let analyzer: Awaited<ReturnType<typeof createAnalyzer>>;
 let canConfigure = false;
+let snippets = false;
 
 connection.onInitialize(async ({ capabilities }) => {
   canConfigure = capabilities.workspace?.configuration === true;
+  snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
   analyzer = await createAnalyzer();
   return {
     capabilities: {
@@ -92,7 +94,7 @@ documents.onDidClose(({ document: { uri } }) => {
 });
 
 connection.onCompletion(({ textDocument, position }) =>
-  withDocument(textDocument.uri, service => service.completions(position)));
+  withDocument(textDocument.uri, service => service.completions(position, snippets)));
 connection.onHover(({ textDocument, position }) =>
   withDocument(textDocument.uri, service => service.hover(position)));
 connection.onDefinition(({ textDocument, position }) =>
