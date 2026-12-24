@@ -42,8 +42,23 @@ export function registerAssistant(
   openProgram: (selected: Dialect, content: string) => Promise<void>,
 ) {
   const { window, workspace } = vscode;
-  const requests = new Set<AbortController>();
-  context.subscriptions.push({ dispose: () => requests.forEach(request => request.abort()) });
+  const requests = new Map<AbortController, string>();
+  function abortRequests(secret?: string) {
+    for (const [controller, id] of requests) {
+      if (!secret || secret === id) controller.abort();
+    }
+  }
+  context.subscriptions.push(
+    { dispose: () => abortRequests() },
+    workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('siasunSpf.backendUrl')) abortRequests();
+    }),
+    context.secrets.onDidChange(event => abortRequests(event.key)),
+  );
+
+  function trusted(url: string) {
+    return workspace.isTrusted && configuredBase(workspace) === url;
+  }
 
   function register(command: string, run: (url: string, secret: string) => Promise<void>) {
     context.subscriptions.push(vscode.commands.registerCommand('siasunSpf.' + command, async () => {
@@ -78,7 +93,8 @@ export function registerAssistant(
       password: true, ignoreFocusOut: true,
       validateInput: value => value.trim() ? undefined : 'Enter the backend API key.',
     });
-    if (!key) return;
+    if (!key?.trim() || !trusted(url)) return;
+    abortRequests(secret);
     await context.secrets.store(secret, key.trim());
     return key.trim();
   }
@@ -87,24 +103,35 @@ export function registerAssistant(
     if (await setKey(url, secret)) void window.showInformationMessage('SPF backend API key saved.');
   });
   register('clearApiKey', async (_, secret) => {
+    abortRequests(secret);
     await context.secrets.delete(secret);
     void window.showInformationMessage('SPF backend API key cleared for this URL.');
   });
 
-  async function request<T>(title: string, run: (signal: AbortSignal) => Promise<T>) {
+  async function request<T>(title: string, url: string, run: (key: string, signal: AbortSignal) => Promise<T>) {
+    if (!trusted(url)) return;
+    const secret = secretId(url);
+    let key = await context.secrets.get(secret);
+    if (!trusted(url)) return;
+    if (!key) key = await setKey(url, secret);
+    if (!key || !trusted(url)) return;
     return window.withProgress({
       title, location: vscode.ProgressLocation.Notification, cancellable: true,
     }, async (_, token) => {
+      if (token.isCancellationRequested || !trusted(url)) return;
       const controller = new AbortController();
-      requests.add(controller);
+      requests.set(controller, secret);
       const cancel = token.onCancellationRequested(() => controller.abort());
-      const timer = setTimeout(() => controller.abort(), 180_000);
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 180_000);
       try {
-        const result = await run(controller.signal);
-        if (!controller.signal.aborted) return result;
+        // Secret entry and progress setup can yield to changes in another window.
+        if (await context.secrets.get(secret) !== key || !trusted(url) || controller.signal.aborted) return;
+        const result = await run(key, controller.signal);
+        if (await context.secrets.get(secret) === key && trusted(url) && !controller.signal.aborted) return result;
       } catch (error) {
-        if (token.isCancellationRequested) return;
-        if (controller.signal.aborted) throw new Error('SPF request timed out after three minutes.');
+        if (timedOut) throw new Error('SPF request timed out after three minutes.');
+        if (controller.signal.aborted) return;
         throw error;
       } finally {
         clearTimeout(timer);
@@ -114,22 +141,20 @@ export function registerAssistant(
     });
   }
 
-  register('testConnection', async (url, secret) => {
+  register('testConnection', async url => {
     if (!isPublic(url)) {
       void window.showInformationMessage('Account checks need a backend URL ending in /vscode/v1. Ask and Draft remain available on legacy servers.');
       return;
     }
-    const key = await context.secrets.get(secret) || await setKey(url, secret);
-    if (!key) return;
-    const account = await request('Checking ' + url, signal => getAccount(url, key, signal));
-    if (account && configuredBase(workspace) === url && await context.secrets.get(secret) === key) {
+    const account = await request('Checking ' + url, url, (key, signal) => getAccount(url, key, signal));
+    if (account) {
       void window.showInformationMessage('Connected to ' + url + ' as ' + account.userId +
         '. Token expires ' + new Date(account.expiresAt).toLocaleString() + '.');
     }
   });
 
   for (const mode of ['ask', 'draft'] as const) {
-    register(mode, async (url, secret) => {
+    register(mode, async url => {
       const { dialect, selection } = current();
       const generate = mode === 'draft';
       const title = (generate ? 'Draft a program' : 'Ask about SPF') + ' · ' + dialect.toUpperCase();
@@ -142,13 +167,9 @@ export function registerAssistant(
       if (!prompt?.trim()) return;
       const input = await confirmPrompt(window, url, dialect, prompt, selection);
       if (!input) return;
-      const key = await context.secrets.get(secret) || await setKey(url, secret);
-      if (!key) return;
-
-      if (configuredBase(workspace) !== url || !workspace.isTrusted) return;
-      const answer = await request<string | Awaited<ReturnType<typeof draft>>>(title,
-        signal => (generate ? draft : ask)(url, key, dialect, input, signal));
-      if (!answer || configuredBase(workspace) !== url || await context.secrets.get(secret) !== key) return;
+      const answer = await request<string | Awaited<ReturnType<typeof draft>>>(title, url,
+        (key, signal) => (generate ? draft : ask)(url, key, dialect, input, signal));
+      if (!answer) return;
       if (typeof answer === 'string') return showText(answer);
       await openProgram(dialect, answer.code);
       const review = 'Review the draft, taught positions, frames, I/O and interlocks with a qualified engineer before controller use.';

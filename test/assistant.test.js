@@ -15,10 +15,15 @@ function editor(t) {
     commands: { registerCommand: (id, run) => { handlers[id] = run; } },
     workspace: {
       isTrusted: true, getConfiguration: () => ({ get: () => state.url }),
+      onDidChangeConfiguration: handler => { state.configChanged = key => handler({ affectsConfiguration: id => id === key }); },
       openTextDocument: doc => doc,
     },
     window: {
-      showInputBox: options => options.password ? state.key : 'Explain the counter',
+      showInputBox: options => {
+        if (!options.password) return 'Explain the counter';
+        state.enteringKey?.();
+        return state.key;
+      },
       showErrorMessage: error => state.errors.push(error),
       showInformationMessage: message => state.notices.push(message),
       showWarningMessage: (message, options, ...choices) => {
@@ -35,7 +40,12 @@ function editor(t) {
       }),
     },
   };
-  const secrets = { store: (id, key) => credentials.set(id, key), get: id => credentials.get(id), delete: id => credentials.delete(id) };
+  const secrets = {
+    store: (id, key) => { credentials.set(id, key); state.secretChanged(id); state.afterStore?.(id, credentials); },
+    get: id => credentials.get(id),
+    delete: id => { credentials.delete(id); state.secretChanged(id); },
+    onDidChange: handler => { state.secretChanged = key => handler({ key }); },
+  };
   registerAssistant(vscode, { subscriptions: [], secrets }, () => ({ dialect: 'rc4', selection: state.selection }),
     (dialect, content) => state.answers.push({ dialect, content }));
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -143,4 +153,59 @@ test('a draft opens under the requested dialect and final advisories can be revi
     { dialect: 'rc4', content: 'NOP\nSET I1 0\nEND' },
     { language: 'plaintext', content: 'Verify the profile.' },
   ]);
+});
+
+test('connection and generation recheck trust, URL and saved secret after token entry', async t => {
+  const app = editor(t);
+  const url = 'https://example.invalid/vscode/v1';
+  app.url = url;
+  app.enteringKey = () => { app.url = 'https://example.invalid/other'; };
+  await app.run('testConnection');
+  app.url = url;
+  app.enteringKey = () => { app.workspace.isTrusted = false; };
+  await app.run('draft');
+  app.workspace.isTrusted = true;
+  app.enteringKey = undefined;
+  app.afterStore = (id, credentials) => credentials.set(id, 'different');
+  await app.run('testConnection');
+  await app.run('clearApiKey');
+  await app.run('ask');
+  assert.deepEqual(app.requests, []);
+  assert.deepEqual(app.errors, []);
+});
+
+test('switching endpoint or changing credentials during session creation prevents sending a draft prompt', async t => {
+  const app = editor(t);
+  const base = 'https://example.invalid/vscode/v1';
+  for (const change of ['switch', 'rotate', 'clear']) {
+    app.url = base;
+    app.respond = async () => {
+      if (change === 'switch') {
+        app.url = '';
+        app.configChanged('siasunSpf.backendUrl');
+      } else if (change === 'rotate') {
+        app.secretChanged('siasunSpf.apiKey:' + base);
+      } else {
+        await app.run('clearApiKey');
+      }
+      return Response.json({ session_id: 'created' });
+    };
+    await app.run('draft');
+  }
+  assert.equal(app.requests.length, 3);
+  assert.ok(app.requests.every(req => req.url === base + '/coding/sessions' && req.signal.aborted && req.body === '{}'));
+  assert.deepEqual(app.answers, []);
+  assert.deepEqual(app.errors, []);
+});
+
+test('unrelated settings and credentials leave pending commands active', async t => {
+  const app = editor(t);
+  app.respond = () => {
+    app.configChanged('siasunSpf.dialect');
+    app.secretChanged('siasunSpf.apiKey:https://example.invalid/another');
+    return Response.json({ answer: 'Still active' });
+  };
+  await app.run('ask');
+  assert.equal(app.answers[0].content, 'Still active');
+  assert.equal(app.requests[0].signal.aborted, false);
 });
