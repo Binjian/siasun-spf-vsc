@@ -174,3 +174,52 @@ test('public accounts use only /me and public draft ownership comes from the tok
   assert.equal(calls[0][1].body, undefined);
   assert.deepEqual(JSON.parse(calls[1][1].body), {});
 });
+
+test('public HTTP failures show only bounded numeric retry advice', async t => {
+  const responses = ['12', 'sensitive detail'].map(retry =>
+    new Response('server detail', { status: 429, headers: { 'Retry-After': retry } }));
+  t.mock.method(globalThis, 'fetch', async () => responses.shift());
+  for (const pattern of [/429.*12 seconds/, /429.*later/]) {
+    await assert.rejects(ask(base + '/vscode/v1', 'key', 'rc5', 'Question', signal), error => {
+      assert.match(error.message, pattern);
+      assert.doesNotMatch(error.message, /detail/);
+      return true;
+    });
+  }
+});
+
+test('public cancellation interrupts a pending read and separately cancels the server session', async t => {
+  const controller = new AbortController();
+  let interrupted = false;
+  const api = base + '/vscode/v1';
+  const mock = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.endsWith('/sessions')) return session();
+    if (url.endsWith('/cancel')) return new Response('server detail', { status: 503 });
+    return stream(new ReadableStream({
+      start(reader) {
+        reader.enqueue(Buffer.from(turn + text + valid));
+        setImmediate(() => controller.abort());
+      },
+      cancel() { interrupted = true; },
+    }));
+  });
+  await assert.rejects(draft(api, 'key', 'rc5', 'Count', controller.signal), /cancelled/);
+  assert.equal(interrupted, true);
+  const [url, cancel] = mock.mock.calls.at(-1).arguments;
+  assert.equal(url, api + '/coding/sessions/job-1/cancel');
+  assert.equal(cancel.method, 'POST');
+  assert.equal(cancel.headers.Authorization, 'Bearer key');
+  assert.equal(cancel.signal.aborted, false);
+});
+
+test('a stale correction, malformed UTF-8 or post-completion event cannot open a program', async t => {
+  const wire = turn + text + valid;
+  const streams = [
+    wire + 'event: correcting\ndata: {}\n\n' + valid + done,
+    Buffer.concat([Buffer.from(wire + done), Buffer.of(0xff)]),
+    wire + done + replacement,
+  ];
+  const queue = streams.flatMap(data => [session(), stream(data)]);
+  t.mock.method(globalThis, 'fetch', async () => queue.shift());
+  for (const _ of streams) await assert.rejects(draft(base, 'key', 'rc5', 'Count', signal), /invalid|malformed/);
+});
