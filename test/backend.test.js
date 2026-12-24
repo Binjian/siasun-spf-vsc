@@ -114,3 +114,38 @@ test('draft never follows a path supplied in a malformed session ID', async t =>
   await assert.rejects(draft(base, 'key', 'rc5', 'Generate', signal), /invalid/);
   assert.equal(mock.mock.callCount(), 1);
 });
+
+test('RC4 requests retain the selected dialect through normalized code and validation', async t => {
+  const wire = turn.replace('rc5', 'rc4') + text +
+    'event: code\ndata: {"code":"NOP\\nSET I1 1\\nEND"}\n\n' + valid.replace('rc5', 'rc4') + done;
+  const responses = [session(), stream(wire)];
+  const mock = t.mock.method(globalThis, 'fetch', async () => responses.shift());
+  assert.deepEqual(await draft(base, 'fixture', 'rc4', 'Initialize a counter', signal), {
+    code: 'NOP\nSET I1 1\nEND', warnings: [],
+  });
+  for (const { arguments: [, options] } of mock.mock.calls) {
+    assert.equal(options.headers.Authorization, 'Bearer fixture');
+    assert.equal(options.signal, signal);
+  }
+  assert.equal(JSON.parse(mock.mock.calls[1].arguments[1].body).dialect, 'rc4');
+});
+
+test('cancellation during a draft rejects any partially received program', async t => {
+  const controller = new AbortController();
+  const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/sessions')) return session();
+    const streamBody = new ReadableStream({
+      start(reader) {
+        reader.enqueue(Buffer.from(turn + text));
+        options.signal.addEventListener('abort', () => reader.error(new Error('sensitive upstream detail')));
+        queueMicrotask(() => controller.abort());
+      },
+    });
+    return stream(streamBody);
+  });
+  await assert.rejects(draft(base, 'fixture', 'rc5', 'Count', controller.signal), error => {
+    assert.doesNotMatch(error.message, /sensitive|fixture|NOP/);
+    return true;
+  });
+  assert.equal(mock.mock.calls[1].arguments[1].signal.aborted, true);
+});
