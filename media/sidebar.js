@@ -68,11 +68,27 @@
     visible('more', state.more);
   }
 
-  function renderTurn(turn) {
+  function renderTurn(turn, index, mode) {
     const row = element('article');
     row.append(element('div', turn.prompt, 'question message'));
-    row.append(element('h3', turn.dialect.toUpperCase() + ' · ' + turn.status));
-    row.append(element('div', turn.text, 'message'));
+    const pending = turn.status === 'AwaitingSelection';
+    row.append(element('h3', [turn.dialect.toUpperCase(), turn.category, pending ? 'Choose a category' : turn.status]
+      .filter(Boolean).join(' · ')));
+    if (mode === 'template' && !pending) row.append(element('h4', 'Template and explanation'));
+    if (mode !== 'generic' || !turn.programs.length) row.append(element('div', turn.text, 'message'));
+    if (turn.status === 'Complete') {
+      turn.programs.forEach((draft, program) => {
+        const title = mode === 'template' ? 'Expanded program ' + (program + 1) : 'Draft program';
+        row.append(element('h4', title), element('pre', draft.code));
+        if (draft.warnings.length) row.append(element('strong', 'Validation warnings'), list(draft.warnings));
+        row.append(button('Open as unsaved SPF', () => post('open', { index, program })));
+      });
+    }
+    if ((mode === 'generic' || mode === 'template') && !pending) {
+      row.append(element('p', turn.programs.length
+        ? 'Review motion, I/O and interlocks before use. Syntax checks cannot establish operational safety.'
+        : 'No validated draft is available. Treat this output as reference only.', 'muted'));
+    }
     if (turn.sources.length) {
       const refs = element('details');
       refs.append(element('summary', 'References (' + turn.sources.length + ')'), list(turn.sources));
@@ -87,6 +103,10 @@
     const { busy, clearPrompt, dialect, historyOpen, mode, modes, turns } = state;
     const active = renderService(state);
     const conversation = active && !historyOpen;
+    const pending = mode === 'template' && turns.at(-1)?.status === 'AwaitingSelection';
+    visible('prompt', !pending);
+    set('send', pending ? 'Choose category' : 'Send');
+    prompt.placeholder = mode === 'general' ? 'Ask about SIASUN SPF…' : 'Describe the program…';
     if (clearPrompt) prompt.value = '';
     get('mode').replaceChildren(...modes.map(m => new Option(m.label, m.id, false, m.id === mode)));
     if (clearPrompt || !prompt.value) get('dialect').value = dialect;
@@ -100,9 +120,14 @@
     if (historyOpen) renderHistory(state);
     else get('sessions').replaceChildren();
     set('title', state.title || 'New conversation');
-    get('turns').replaceChildren(...turns.map(renderTurn));
+    get('turns').replaceChildren(...turns.map((turn, index) => renderTurn(turn, index, mode)));
     if (conversation && !turns.length) {
-      get('turns').append(element('p', 'Ask a question about an instruction or a programming task. You can include selected SPF source when you confirm.', 'muted'));
+      const tips = {
+        general: 'Ask about an instruction or a programming task. You can include selected SPF source when you confirm.',
+        generic: 'Describe a program to draft. You can review validated code in a new, unsaved SPF editor.',
+        template: 'Describe your task, then choose a template category. Review expanded programs separately from the template.',
+      };
+      get('turns').append(element('p', tips[mode], 'muted'));
     }
     visible('error', !!state.error);
     set('error', state.error || '');
@@ -111,9 +136,10 @@
     for (const control of document.querySelectorAll('button, select, textarea')) {
       control.disabled = busy && control.id !== 'stop';
     }
+    get('dialect').disabled = busy || pending;
     if (clearPrompt) {
       content.scrollTop = content.scrollHeight;
-      if (conversation) prompt.focus();
+      if (conversation) (pending ? get('send') : prompt).focus();
     }
   }
 

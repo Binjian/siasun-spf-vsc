@@ -23,6 +23,16 @@ main { flex: 1; }
 section { max-width: 68ch; margin: 0 auto; }
 h2 { font-size: 1.07em; margin: 4px 0 10px; }
 h3 { color: var(--accent); font-size: .95em; margin: 8px 0 4px; }
+h4 { font-size: 1em; margin: 12px 0 4px; }
+pre {
+  overflow: auto;
+  max-height: 36vh;
+  background: var(--vscode-textCodeBlock-background);
+  font: 1em/1.5 var(--vscode-editor-font-family);
+  padding: 8px;
+  margin: 6px 0;
+}
+strong { color: var(--vscode-editorWarning-foreground); }
 summary { cursor: pointer; font-weight: 600; }
 summary:hover { color: var(--accent); }
 button, textarea, select {

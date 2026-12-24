@@ -8,9 +8,12 @@ import { Mode, Session, Turn, WorkspaceClient } from './workspaces';
 
 const modes = [
   { id: 'general', label: 'Knowledge base', capability: 'knowledge_base' },
+  { id: 'generic', label: 'Generic coding', capability: 'coding' },
+  { id: 'template', label: 'Template programming', capability: 'program_rag' },
 ] as const;
 const viewId = 'siasunSpf.assistant';
 type Source = () => { dialect: Dialect; selection: string; document?: VSCode.TextDocument };
+type OpenProgram = (dialect: Dialect, content: string) => Promise<void>;
 type Message = Record<string, unknown>;
 
 // The webview is a renderer. Credentials, session IDs, cursors and authoritative
@@ -32,6 +35,7 @@ export class Sidebar {
     private secrets: VSCode.SecretStorage,
     private current: Source,
     private post: (message: Message) => void,
+    private openProgram: OpenProgram,
   ) {
     this.dialect = current().dialect;
   }
@@ -128,6 +132,20 @@ export class Sidebar {
         this.historyOpen = false;
         return this.render();
       }
+      if (action === 'open' && !this.historyOpen) {
+        const { index, program } = data;
+        if (typeof index !== 'number' || typeof program !== 'number' ||
+            !Number.isInteger(index) || !Number.isInteger(program)) return;
+        const turn = this.turns[index];
+        if (turn?.status !== 'Complete' || (this.mode !== 'generic' && this.mode !== 'template')) return;
+        // Only WorkspaceClient can produce a validated program. Never trust source supplied by the view.
+        const draft = turn.programs[program];
+        if (!draft) return;
+        await this.openProgram(turn.dialect, draft.code);
+        void this.vscode.window.showWarningMessage(
+          'Review taught positions, frames, I/O and interlocks with a qualified engineer before controller use.');
+        return;
+      }
       if (action === 'history' || action === 'more' || action === 'load' || action === 'delete' || action === 'send') {
         await this.request(url, data);
       }
@@ -174,6 +192,36 @@ export class Sidebar {
     }
   }
 
+  private async prepare(client: WorkspaceClient, url: string, data: Message, signal: AbortSignal) {
+    const last = this.turns.at(-1);
+    const pending = this.mode === 'template' && last?.status === 'AwaitingSelection' ? last : undefined;
+    const dialect = pending?.dialect ?? data.dialect;
+    const prompt = pending?.prompt ?? data.prompt;
+    if (dialect !== 'rc4' && dialect !== 'rc5') return;
+    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > maxInput) {
+      throw new Error('Enter 1–32,000 characters.');
+    }
+    const input = await confirmPrompt(this.vscode.window, url, dialect, prompt, pending ? '' : this.current().selection);
+    signal.throwIfAborted();
+    if (!input) return;
+    let category: string | undefined;
+    if (this.mode === 'template') {
+      const labels = await client.categories(dialect);
+      signal.throwIfAborted();
+      const items = Object.entries(labels)
+        .filter(([key]) => key && key !== 'NA')
+        .map(([key, label]) => ({ label: label || key, description: key, key }));
+      if (!items.length) throw new Error('No template categories available for ' + dialect.toUpperCase() + '.');
+      const choice = await this.vscode.window.showQuickPick(items, {
+        title: 'Choose a ' + dialect.toUpperCase() + ' template category', matchOnDescription: true,
+      });
+      signal.throwIfAborted();
+      if (!choice) return;
+      category = choice.key;
+    }
+    return { prompt: input, dialect, category, turnId: pending?.id, title: prompt.trim().slice(0, 60) } as const;
+  }
+
   private async perform(client: WorkspaceClient, url: string, data: Message, signal: AbortSignal) {
     const { action, index } = data;
     if (action === 'history' || action === 'more') {
@@ -212,26 +260,23 @@ export class Sidebar {
       }
     }
     if (action === 'send' && !this.historyOpen) {
-      const { prompt, dialect } = data;
-      if (dialect !== 'rc4' && dialect !== 'rc5') return false;
-      if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > maxInput) {
-        throw new Error('Enter 1–32,000 characters.');
-      }
-      const input = await confirmPrompt(this.vscode.window, url, dialect, prompt, this.current().selection);
+      const input = await this.prepare(client, url, data, signal);
       signal.throwIfAborted();
       if (!input) return false;
-      this.dialect = dialect;
+      const { title, ...request } = input;
+      this.dialect = request.dialect;
       if (!this.session) {
-        const session = await client.create(this.mode, prompt.trim().slice(0, 60));
+        const session = await client.create(this.mode, title);
         signal.throwIfAborted();
         this.session = session;
       }
       const turn = await client.stream(this.mode, this.session.id, {
-        prompt: input, dialect, language: this.vscode.env.language.startsWith('zh') ? 'zh' : 'en',
+        ...request, language: this.vscode.env.language.startsWith('zh') ? 'zh' : 'en',
       }, text => {
         if (!signal.aborted) this.post({ type: 'progress', text });
       });
       signal.throwIfAborted();
+      if (request.turnId) this.turns.pop();
       this.turns.push(turn);
       return true;
     }
@@ -240,7 +285,7 @@ export class Sidebar {
 }
 
 export function registerSidebar(
-  vscode: typeof VSCode, context: VSCode.ExtensionContext, current: Source,
+  vscode: typeof VSCode, context: VSCode.ExtensionContext, current: Source, openProgram: OpenProgram,
 ) {
   const { window, workspace, commands } = vscode;
   context.subscriptions.push(
@@ -251,7 +296,7 @@ export function registerSidebar(
         const root = vscode.Uri.joinPath(context.extensionUri, 'media');
         webview.options = { enableScripts: true, localResourceRoots: [root] };
         const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(root, name)).toString();
-        const panel = new Sidebar(vscode, context.secrets, current, message => void webview.postMessage(message));
+        const panel = new Sidebar(vscode, context.secrets, current, message => void webview.postMessage(message), openProgram);
         const listeners = [
           panel,
           webview.onDidReceiveMessage(message => panel.receive(message)),

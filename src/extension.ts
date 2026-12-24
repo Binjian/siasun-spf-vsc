@@ -106,7 +106,7 @@ export async function activate(context: vscode.ExtensionContext) {
     };
   }
   registerAssistant(vscode, context, activeSource, openProgram);
-  registerSidebar(vscode, context, activeSource);
+  registerSidebar(vscode, context, activeSource, openProgram);
   updateStatus();
   await client.start();
 }

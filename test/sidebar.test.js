@@ -12,7 +12,7 @@ function conversation(t) {
     limits: { per_minute: 10, per_day: 100, concurrent: 2 },
   };
   const state = {
-    url: 'https://example.invalid/vscode/v1', account, calls: [], messages: [], dialogs: [],
+    url: 'https://example.invalid/vscode/v1', account, calls: [], messages: [], dialogs: [], programs: [],
     source: { dialect: 'rc4', selection: 'SET I1 42' },
     choice: 'Send Prompt Only', token: 'secret-fixture',
     send: (action, options) => state.panel.receive({ action, ...options }),
@@ -26,6 +26,10 @@ function conversation(t) {
       getConfiguration: () => ({ get: () => state.url }),
     },
     window: {
+      showQuickPick: items => {
+        state.categories = items;
+        return items.find(item => item.key === state.category);
+      },
       showWarningMessage: (message, options, ...choices) => {
         state.dialogs.push({ message, options, choices });
         return state.choice;
@@ -65,7 +69,8 @@ function conversation(t) {
       return methods[name](...args);
     });
   }
-  state.panel = new Sidebar(vscode, secrets, () => state.source, data => state.messages.push(data));
+  state.panel = new Sidebar(vscode, secrets, () => state.source, data => state.messages.push(data),
+    (dialect, content) => state.programs.push({ dialect, content }));
   return state;
 }
 
@@ -96,6 +101,47 @@ test('the bundled webview permits only a nonce script and local styles, never se
   assert.doesNotMatch(html, /\{\{|unsafe-inline|connect-src/);
   const js = fs.readFileSync(path.join(extensionUri, 'media/sidebar.js'), 'utf8');
   assert.doesNotMatch(js, /innerHTML|eval\(|fetch\(|localStorage|XMLHttpRequest/);
+});
+
+test('only a complete validated program can open, using host source and dialect', async t => {
+  const app = conversation(t);
+  await app.connect();
+  await app.send('mode', { mode: 'generic' });
+  const open = { index: 0, program: 0, code: 'forged', dialect: 'rc5' };
+  app.turn.programs = [{ code: 'NOP\nEND', warnings: ['Check I/O'] }];
+  app.turn.status = 'Partial';
+  await app.send('send', { prompt: 'Draft', dialect: 'rc4' });
+  await app.send('open', open);
+  assert.deepEqual(app.programs, []);
+  await app.send('new');
+  app.turn.status = 'Complete';
+  await app.send('send', { prompt: 'Draft', dialect: 'rc4' });
+  assert.equal(app.calls.at(-1)[1], 'generic');
+  assert.deepEqual(app.view().turns[0].programs[0].warnings, ['Check I/O']);
+  await app.send('open', open);
+  assert.deepEqual(app.programs, [{ dialect: 'rc4', content: 'NOP\nEND' }]);
+});
+
+test('template selection only offers concrete categories and resumes the original saved request', async t => {
+  const app = conversation(t);
+  await app.connect();
+  await app.send('mode', { mode: 'template' });
+  await app.send('send', { prompt: 'Create a program', dialect: 'rc4' });
+  assert.deepEqual(app.categories.map(item => item.key), ['welding']);
+  assert.ok(!app.calls.some(([name]) => name === 'create'));
+  app.category = 'welding';
+  app.turn.status = 'AwaitingSelection';
+  await app.send('history');
+  await app.send('load', { index: 0 });
+  app.turn = { ...app.turn, status: 'Complete', text: 'Template', programs: [{ code: 'NOP\nEND', warnings: [] }] };
+  await app.send('send', { prompt: 'Replaced', dialect: 'rc5', turnId: 'forged' });
+  assert.deepEqual(app.calls.at(-1).slice(0, 4), ['stream', 'template', 'session-1', {
+    prompt: 'Question', dialect: 'rc4', category: 'welding', turnId: 'turn-1', language: 'en',
+  }]);
+  assert.equal(app.view().turns.length, 1);
+  assert.equal(app.view().turns[0].text, 'Template');
+  await app.send('open', { index: 0, program: 0 });
+  assert.deepEqual(app.programs, [{ dialect: 'rc4', content: 'NOP\nEND' }]);
 });
 
 test('no network until connected, no legacy or restricted sessions, no webview access to credentials', async t => {
