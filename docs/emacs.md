@@ -11,10 +11,10 @@ download, extract it and install the binary for your account. Skip the
 checksum command if you only have the archive.
 
 ```sh
-sha256sum -c siasun-spf-lsp-0.3.0-linux-x64.tar.gz.sha256
-mkdir siasun-spf-lsp-0.3.0
-tar -xzf siasun-spf-lsp-0.3.0-linux-x64.tar.gz -C siasun-spf-lsp-0.3.0
-cd siasun-spf-lsp-0.3.0
+sha256sum -c siasun-spf-lsp-0.3.1-linux-x64.tar.gz.sha256
+mkdir siasun-spf-lsp-0.3.1
+tar -xzf siasun-spf-lsp-0.3.1-linux-x64.tar.gz -C siasun-spf-lsp-0.3.1
+cd siasun-spf-lsp-0.3.1
 install -Dm755 ./siasun-spf-lsp "$HOME/.local/bin/siasun-spf-lsp"
 "$HOME/.local/bin/siasun-spf-lsp" --version
 ```

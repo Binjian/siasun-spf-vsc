@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.1 (unreleased)
+
+- Indent RC5 instructions and comments under each `LABEL` in both document and selection formatting. Keep setup lines, top-level labels and `END` flush left.
+
+## 0.3.0
 
 - Connect to an optional personal account and review its expiry, capabilities and usage limits.
 - Use the SPF Assistant sidebar for saved questions, validated program drafts, category-based templates and source analysis.

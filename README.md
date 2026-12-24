@@ -17,7 +17,7 @@ In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
 
 ## First program
 
-1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.0.vsix`. Use VS Code 1.96 or later.
+1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.1.vsix`. Use VS Code 1.96 or later.
 2. Open a `.spf` file or run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
 3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.
@@ -28,8 +28,8 @@ Try this RC5 counter in a scratch file. It uses an integer register and contains
 NOP
 I[1] = 0
 LABEL "count"
-I[1] = I[1] + 1
-IF I[1] < 3 : GOTO "count"
+    I[1] = I[1] + 1
+    IF I[1] < 3 : GOTO "count"
 END
 ```
 
@@ -51,6 +51,8 @@ Set `siasunSpf.diagnostics` to `false` to disable Problems entries. Local analys
 ## Formatting
 
 Check the dialect in the status bar, then run **Format Document** or select lines and run **Format Selection**. The formatter indents blocks and adjusts spacing where the dialect permits it. For example, RC5 `I[1]=I[1]+1` becomes `I[1] = I[1] + 1`. RC4 motion parameters keep their compact form, such as `VJ=20`.
+
+In RC5, setup lines before the first `LABEL` stay flush left. Instructions and comments under a label indent one level until the next label in the same block or the end of the block. Top-level labels and `END` stay flush left. A single-line `IF … : GOTO` adds no extra indentation.
 
 The formatter preserves comments, strings, line endings and job data outside the instruction section. It skips files with syntax errors, files over the analysis limit and jobs that time out. It also skips edits if the revised instructions parse differently.
 

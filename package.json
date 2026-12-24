@@ -3,7 +3,7 @@
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
   "description": "Write SIASUN RC4 and RC5 robot programs with offline linting, formatting, snippets, instruction help and optional AI chat, drafting and source analysis.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "robot-tools",
   "license": "SEE LICENSE IN LICENSE.txt",
   "private": true,

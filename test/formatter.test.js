@@ -53,6 +53,34 @@ test('RC5 nests loops and conditional blocks, distinguishing binary minus and ne
   ].join('\n'));
 });
 
+test('RC5 indents each label body once, including comments and inline jumps', () => {
+  const expected = [
+    'NOP', '! Setup', 'SET I[1] 0', 'LABEL "L10"', '  ! Check loop limit', '  IF I[1] >= I[2] : GOTO "L99"',
+    '  I[1] = I[1] + 1', '  GOTO "L10"', 'LABEL "L90"', 'LABEL "L99"', '  // Finished', '  RET', 'END',
+  ];
+  check('rc5', expected.map(line => line.trimStart()).join('\n'), expected.join('\n'));
+});
+
+test('RC5 labels respect enclosing blocks and do not leak into the next branch', () => {
+  const expected = [
+    'NOP', 'LABEL "outer"', '  IF I[1] == 0', '    LABEL "inner"', '      PAUSE', '    LABEL "other"',
+    '      GOTO "inner"', '  ELSE', '    PAUSE', '  ENDIF', '  GOTO "outer"', 'END',
+  ];
+  check('rc5', expected.map(line => line.trimStart()).join('\n'), expected.join('\n'));
+});
+
+test('RC5 selection uses labels before the range and ignores label text in strings and comments', () => {
+  const expected = [
+    'NOP', '! LABEL "fake"', 'SET S[1] "first', 'LABEL fake', 'last"', 'PAUSE',
+    'LABEL "start"', '  I[1] = 0', '  WHILE I[1] < 3', '    I[1] = I[1] + 1', '  ENDWHILE', 'END',
+  ];
+  const source = expected.map(line => line.trimStart()).join('\r\n');
+  check('rc5', source, expected.join('\r\n'));
+  const range = { start: source.indexOf('I[1] = I'), end: source.indexOf('ENDWHILE') };
+  check('rc5', source, source.replace('I[1] = I', '\t\tI[1] = I'),
+    { tabSize: 4, insertSpaces: false }, range);
+});
+
 test('switch cases distinguish branch bodies from inline IF instructions', () => {
   const source = [
     'NOP', 'SWITCH I[1]', 'CASE I[2]', 'IF I[1] != 0 : GOTO "next"', 'I[1]=1', 'BREAK',

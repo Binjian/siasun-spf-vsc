@@ -29,6 +29,18 @@ function indent(parent: string, type: string): number {
   }
 }
 
+// RC5 labels are siblings of the instructions they introduce. Track their
+// block levels so a new label replaces its peer and leaving a block restores
+// the enclosing label's indentation.
+function rc5LineLevel(token: Token, labels: number[]): number {
+  const isLabel = token.parent === 'labelExp';
+  const maxLevel = isLabel || token.type === 'instEnd' ? token.level - 1 : token.level;
+  while (labels.length && labels[labels.length - 1] > maxLevel) labels.pop();
+  const level = token.level + labels.length;
+  if (isLabel) labels.push(token.level);
+  return level;
+}
+
 function spacing(left: Token, right: Token, gap: string, dialect: Dialect): string {
   if (right.type === 'comment' || right.type === 'studComment') return gap;
   if (dialect === 'rc4') {
@@ -91,6 +103,7 @@ export function formatInstructions(
   const unit = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
   const source = text.slice(section.start, section.end);
   const edits: Edit[] = [];
+  const labelLevels: number[] = [];
   const deadline = Date.now() + 1000;
   let length = text.length;
   let previous: Token | undefined;
@@ -101,14 +114,16 @@ export function formatInstructions(
     previous = token;
     const lineStart = token.start - token.column;
     const leading = !left || lineStart >= left.end;
+    // A selection can start inside a label body.
+    const level = leading && dialect === 'rc5' ? rc5LineLevel(token, labelLevels) : token.level;
     const gapStart = leading ? lineStart : left.end;
     const start = section.start + gapStart;
     const end = section.start + token.start;
     if (start < range.start || end > range.end || start === range.end) return true;
     const gap = source.slice(gapStart, token.start);
     if (!/^[ \t]*$/.test(gap)) return false;
-    if (leading && unit.length * token.level > maxLength) return false;
-    const newText = leading ? unit.repeat(token.level) : spacing(left, token, gap, dialect);
+    if (leading && unit.length * level > maxLength) return false;
+    const newText = leading ? unit.repeat(level) : spacing(left, token, gap, dialect);
     if (newText !== gap) {
       length += newText.length - gap.length;
       if (length > maxLength) return false;

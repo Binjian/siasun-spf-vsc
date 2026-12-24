@@ -91,6 +91,14 @@ exports.run = async function run() {
   const again = await execute('vscode.executeFormatDocumentProvider', uri, options);
   assert.ok(!again?.length, 'Formatting a second time should produce no edits');
 
+  const counter = [
+    'NOP', 'SET I[1] 0', 'LABEL "loop"', '  ! Check the limit', '  IF I[1] >= 5 : GOTO "done"',
+    '  I[1] = I[1] + 1', '  GOTO "loop"', 'LABEL "done"', '  ! Finished', '  PAUSE', 'END',
+  ];
+  await replace(editor, counter.map(line => line.trimStart()).join('\n'));
+  await applyFormat(doc, options);
+  assert.equal(text(doc), counter.join('\n'));
+
   // This workspace and profile are temporary. Exercise the actual save participant.
   await replace(editor, 'NOP\nI[1]=1\nEND');
   assert.ok(await doc.save());
