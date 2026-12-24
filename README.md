@@ -1,6 +1,6 @@
 # SPF Assistant for SIASUN
 
-Write SIASUN Script Language (`.spf`) programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions and program drafts.
+Write SIASUN Script Language (`.spf`) programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions, program drafts and source analysis.
 
 ## Emacs and Neovim
 
@@ -17,7 +17,7 @@ In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
 
 ## First program
 
-1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.2.0.vsix`. Use VS Code 1.96 or later.
+1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.0.vsix`. Use VS Code 1.96 or later.
 2. Open a `.spf` file or run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
 3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.
@@ -71,77 +71,93 @@ To opt into formatting on save for SPF files, add these entries to your VS Code 
 
 ## Optional online assistance
 
-The extension offers two AI commands through **llm-backend**. AI assistance is off by default. The bundled language server runs independently, so you can lint, format and navigate SPF files without a backend connection.
-
-```text
-VS Code SPF extension
-├── Local language server (LSP)
-│   └── Linting, formatting, completion, hover help and navigation
-└── AI commands
-    └── llm-backend (HTTP with bearer authentication)
-        ├── Knowledge base retrieval and model-generated answers
-        └── RC4/RC5 program generation, validation and correction
-```
-
-### Supported AI features
-
-| Feature | Support |
-| --- | --- |
-| Ask questions about SPF or explain selected code | **Ask About SPF** |
-| Retrieve relevant documentation and examples | Backend knowledge base retrieval (RAG) |
-| Generate an RC4 or RC5 program from a description | **Draft Program** |
-| Validate drafts, correct errors and display remaining warnings | **Draft Program** and **Show Warnings** |
-| Multi-turn chat or shared conversation history | Unavailable |
-| Inline AI completion or direct edits to existing files | Unavailable |
-| Workspace-wide code analysis | Unavailable |
+AI is off by default. Local editing, linting and formatting require no account,
+network access or separate language server installation.
 
 ### Connect to llm-backend
 
-1. Use an approved deployment or start a configured backend from the `llm-backend` repository root with `uv run llm-backend`. The server needs its knowledge base, model and validation dependencies.
-2. Open a trusted workspace. In VS Code user settings, set **SIASUN SPF › Backend URL** to the server's HTTPS base URL. HTTP is allowed on loopback. With Remote Development, loopback refers to the extension host. For a local server on the default port, add these entries to `settings.json`.
+1. Obtain the full HTTPS URL and a personal token from your service operator.
+   The public API shares the mini-program's FastAPI service and uses a separate
+   account. The operator must enable it first.
+2. Open a trusted workspace. Choose **SIASUN SPF: Open AI Assistant** or click
+   **SPF Assistant** in the Activity Bar. Use **Backend URL** to set
+   `siasunSpf.backendUrl` in your user settings. Replace the example hostname
+   with the one approved by your operator.
 
    ```json
    {
-     "siasunSpf.backendUrl": "http://127.0.0.1:40000",
+     "siasunSpf.backendUrl": "https://ai.example.org/vscode/v1",
      "siasunSpf.dialect": "rc5"
    }
    ```
 
-3. Run **SIASUN SPF: Set Backend API Key** from the Command Palette and enter the server's `FAST_API_KEY` value. The extension sends it as an `Authorization: Bearer` token and stores it in VS Code SecretStorage separately for each backend URL. Use **SIASUN SPF: Clear Backend API Key** to remove the key for the configured URL.
+3. Choose **Set token**, paste the token and select **Connect**. Expand the
+   account name to check expiry, supported features and request limits.
+   **SIASUN SPF: Test AI Connection** also checks the account without sending
+   a prompt.
+4. Choose the mode and RC4 or RC5 in the sidebar. Press **Send** or
+   **Ctrl+Enter** (**Cmd+Enter** on macOS), then review the destination and
+   content before confirming. **Stop** cancels a running request.
 
-### Ask About SPF
+VS Code SecretStorage keeps credentials separate for each URL. Use **Clear
+token** or **SIASUN SPF: Clear Backend API Key** before changing servers to
+remove the current credential. Clear the URL to return to offline use. An
+operator can revoke a lost token. Clearing it locally leaves saved sessions
+on the server.
 
-Select a block of SPF code, right-click in the editor and choose **Ask About SPF**, or run **SIASUN SPF: Ask About SPF** from the Command Palette. For example, ask “Explain this loop and identify potential problems.” Choose **Include Selection** to send the block with your question.
+### Supported AI features
 
-The extension sends the question and active dialect to `POST /iqav1`. The backend retrieves relevant knowledge base material and generates an answer. VS Code opens the answer in a separate plain-text editor beside the source. Each question stands alone.
-
-### Draft Program
-
-Check the dialect in the status bar and run **SIASUN SPF: Draft Program**. Try “Count three iterations using an integer register, without motion or I/O.”
-
-| Request | Purpose |
+| Mode | What you can do |
 | --- | --- |
-| `POST /coding/sessions` | Start a fresh coding session with a random user ID. |
-| `POST /coding_generic/sessions/{session_id}/stream` | Send the prompt and dialect and receive code, corrections and validation results through server-sent events (SSE). |
+| Knowledge base | Ask a question such as “What does MOVJ do?” and expand **References** for available manual excerpts. Each question should include enough context to stand alone. |
+| Generic coding | Describe a program, for example “Count three iterations using an integer register without motion or I/O.” Review the corrected draft and validation warnings. |
+| Template programming | Choose a category for the selected dialect. Review the template and any validated expansions separately. |
+| Source analysis | Choose **Analyze source**, then **Send Selection** or **Send Active File**. Use **Compare annotations** to inspect a read-only diff against the submitted snapshot. |
 
-The backend can make up to two correction attempts. The extension waits for the complete stream and successful validation of the **final** code for the requested dialect. It then opens a new, unsaved SPF document and leaves the original untouched. Choose **Show Warnings** to inspect any backend advisories before reviewing and saving the draft.
+**History** opens saved sessions for the current mode. Choose one to continue,
+use **Load more** for older sessions or confirm **Delete** to remove a session.
+**+ New** starts a separate conversation. Incomplete responses may remain in
+history as partial turns.
+
+The sidebar presents streamed text as unverified. **Open as unsaved SPF** is
+available only for completed drafts with successful validation for the chosen
+dialect. The extension never applies changes to your active document.
+
+### Ask About SPF and Draft Program
+
+The Command Palette and the editor context menu also offer **Ask About SPF**
+and **Draft Program**. Ask opens the one-shot answer as plain text beside
+your file. The personal API does not save this question as a conversation.
+Draft starts a fresh coding session and opens the final validated program in
+a new unsaved editor. Choose **Show Warnings** to review advisories.
+
+### Legacy and local servers
+
+For a legacy private deployment use its base URL, for example
+`http://127.0.0.1:40000`, and **SIASUN SPF: Set Backend API Key** with the
+operator-provided legacy key. Only Ask and Draft work in this mode. Keep
+shared service keys private. For a local personal API append `/vscode/v1`
+and use a personal token. HTTP is allowed only on loopback, which refers
+to the extension host in Remote Development.
 
 ### Data sharing and review
 
-Both commands ask for confirmation. **Send Prompt Only** sends the prompt and dialect. **Include Selection** also sends the primary SPF selection. The extension never attaches the rest of the workspace automatically. The backend stores requests and may forward them to an external model. Omit sensitive material. Cancel from the progress notification to stop waiting. Cancellation does not erase information already submitted.
+**Send Prompt Only** sends your prompt and generation settings. **Include
+Selection** adds the primary SPF selection. Source analysis sends the selected
+text or the entire active SPF file only after confirmation. File paths stay
+local. The input limit is 32,000 characters. The backend stores conversation
+content and may use external providers. Omit sensitive material. Cancellation
+does not erase previously submitted data. For a quota error, wait for the
+indicated retry interval.
 
-**Engineering review is required.** Examples, completions and generated programs may be unsuitable for your cell. Verify controller version, installed options, taught points, frames, speeds, I/O assignments and interlocks before use. The extension cannot verify physical safety, run jobs or upload them to a controller.
+**Engineering review is required.** Verify controller version, installed
+options, taught points, frames, speeds, I/O assignments and interlocks before
+use. The extension cannot verify physical safety, run jobs or upload them
+to a controller.
 
-### Implementation references
-
-| Component | Source |
-| --- | --- |
-| VS Code commands, consent and credentials | [assistant.ts](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/src/assistant.ts) |
-| HTTP requests and SSE handling | [backend.ts](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/src/backend.ts) |
-| Knowledge base question answering | [turn_service.py](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/src/llm_backend/turn_service.py) |
-| Program generation, validation and correction | [generic_coding_service.py](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/src/llm_backend/generic_coding_service.py) |
-
-The extension's automated AI tests use simulated backend responses. See **Test the optional backend** in `docs/development.md` for a live end-to-end check.
+See the [operator guide](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/deploy/VSCODE_AI.md)
+for setup and token management. The [implementation plan](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/docs/public-ai-implementation-plan.md)
+covers the API contract and release checks.
 
 ## Building from source
 

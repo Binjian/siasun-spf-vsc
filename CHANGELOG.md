@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.3.0 (unreleased)
+
+- Connect to an optional personal account and review its expiry, capabilities and usage limits.
+- Use the SPF Assistant sidebar for saved questions, validated program drafts, category-based templates and source analysis.
+- Review references and read-only annotation diffs, stop streams and delete saved sessions.
+- Keep legacy Ask and Draft commands and all offline editing features available.
+
+## 0.2.0
 
 - Export the offline server as a standalone executable with Emacs and Neovim setup guides. Clients without snippet support receive completions with plain text operands.
 - Bundle a local language server for RC4 and RC5 linting, completion, hover help, definitions and document symbols.

@@ -127,6 +127,7 @@ warning. Check the archive itself before uploading.
 | Listing | `extension/readme.md`, `extension/changelog.md` and `extension/media/icon.png` are present. |
 | Offline editing | Under `extension/`, find `out/extension.js`, `syntaxes/spf.tmLanguage.json`, `language-configuration.json`, `parsers/rc4.wasm` and `parsers/rc5.wasm`. |
 | Language server | Check for `out/server.js`, `out/service.js`, `out/formatter.js` and the client and server runtime dependencies in `node_modules/`. |
+| AI assistant | Check for `out/assistant.js`, `out/backend.js`, `out/sidebar.js`, `out/transport.js`, `out/workspaces.js` and the four `media/sidebar.*` files. Verify that `siasunSpf.backendUrl` defaults to an empty string. |
 | Parser runtime | `extension/node_modules/web-tree-sitter/` contains `tree-sitter.cjs`, `tree-sitter.wasm` and `package.json`. |
 | Licenses | Under `extension/`, find `LICENSE.txt`, `parsers/LICENSE` and `node_modules/web-tree-sitter/LICENSE`. |
 | Private material | No credentials, `.env` files, private job files, internal docs or test fixtures appear. |

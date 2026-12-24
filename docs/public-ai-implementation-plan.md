@@ -66,7 +66,26 @@ repository and pin the finished extension in the parent.
   local implementation. An operator can disable the public API independently
   and users can clear the backend URL to continue working offline.
 
-## Progress
+## Local implementation record
 
-- Exported the plan against the 0.2.0 baseline. Implementation and release
-  checks are tracked in the following changesets.
+| Steps | Outcome | Changesets |
+| --- | --- | --- |
+| 1–2 | Recorded the 0.2.0 baseline and added an opt-in HTTP smoke test. | Extension `033e98f`, `a65556f` |
+| 3–5 | Added operator-issued tokens, per-account quotas, a restricted API and separate sessions. | Backend `89d5f7e`, `af529ac`, `1bae874` |
+| 6 | Added the HTTPS location, LAN restrictions, deployment switches and rollback guide. | Backend `a80f4f5` |
+| 7–8 | Added connection checks, credential scoping, incremental SSE and cancellation on account changes. | Extension `355f3a4`, `ffc03c7`, `3870d54`, `50c70ea` |
+| 9–11 | Added the sidebar, saved sessions, validated program review and read-only analysis comparisons. | Extension `f86bb21`, `b093c28`, `6752bfb`, `879cc18`, `b61f991` |
+| 12 | Ran the compiled client against a loopback server for all ten dialect and workflow combinations. | Extension `fbf68e0`, `191cc91` and backend `6447c86` |
+| 13–14 | Package the 0.3.0 VSIX and standalone server, update both guides and pin the extension. | Release and parent integration commits |
+
+The local checks cover two accounts, legacy compatibility, cancellation
+during streaming, quota release, partial turns and rejection of mismatched
+or unvalidated output. The [development guide](development.md) includes
+the repeatable tests. The loopback replay uses synthetic provider responses.
+The native Nginx check uses temporary certificate paths and unprivileged
+loopback ports.
+
+Production remains disabled by default. Complete the operator's staging
+checks against the approved hostname, certificate, MongoDB and model services
+before enabling access. Confirm the data retention policy and verify that the
+mini-program still works through the deployed proxy.

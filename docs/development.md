@@ -13,7 +13,7 @@ npm test
 npm run package
 ```
 
-The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.2.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
+The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.3.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
 To develop interactively, open this folder as a workspace and press **F5**. Try both files in [examples](../examples). Select the matching dialect in the status bar. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
@@ -27,7 +27,7 @@ npm run test:vsix
 The first command tests the source build. The second installs the previously built VSIX in a temporary directory and runs the same tests against its contents. To keep the extension in your regular editor, install the package separately.
 
 ```sh
-code --install-extension ./siasun-spf-0.2.0.vsix
+code --install-extension ./siasun-spf-0.3.0.vsix
 ```
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
@@ -48,8 +48,8 @@ npm test
 npm run package:lsp
 cd dist
 ./siasun-spf-lsp --version
-sha256sum -c siasun-spf-lsp-0.2.0-linux-x64.tar.gz.sha256
-tar -tzf siasun-spf-lsp-0.2.0-linux-x64.tar.gz
+sha256sum -c siasun-spf-lsp-0.3.0-linux-x64.tar.gz.sha256
+tar -tzf siasun-spf-lsp-0.3.0-linux-x64.tar.gz
 ```
 
 `npm run build:lsp` embeds the compiled server, runtime dependencies, WASM
@@ -65,11 +65,42 @@ the executable and their editor. Use `--licenses` for the embedded notices.
 
 ## Test the optional backend
 
-The unit suite uses simulated responses. For a deployment check, start the configured server with `uv run llm-backend` from the `llm-backend` repository root, or use an approved existing deployment. Follow the [extension setup](../README.md#optional-online-assistance). The default local service address is `http://127.0.0.1:40000`. The server needs its normal knowledge base, model and validation dependencies.
+Unit tests use simulated HTTP responses. To exercise the compiled client
+against the FastAPI routes with synthetic model responses, first compile the
+extension. In an initialized parent checkout, run the following from the
+`llm-backend` root.
 
-1. Ask how to increment an integer register. Verify the result opens in a separate plain-text editor. The client sends `POST /iqav1`.
-2. Draft a three-iteration counter without motion or I/O. Verify a new untitled file opens under the selected dialect. The client creates a session at `POST /coding/sessions`, then consumes `POST /coding_generic/sessions/{session_id}/stream`. It uses the last corrected source and matching successful validation.
-3. Repeat with the other dialect. Check that cancelling, rejecting consent or presenting a bad key leaves the original unchanged. Clear the test credential before changing URLs.
+```sh
+npm run compile --prefix vendors/siasun-spf-vsc
+RUN_VSCODE_AI_REPLAY=1 uv run pytest -q tests/test_vscode_streams.py
+```
+
+The replay uses a temporary loopback listener, an in-memory database and
+the real RC4 and RC5 validators. The backend test environment needs the
+normal parser and checker dependencies. The replay creates and deletes its
+own sessions. It never contacts a model provider.
+
+### Staging checks
+
+Follow the [implementation plan](public-ai-implementation-plan.md) and
+[extension setup](../README.md#optional-online-assistance). On an approved
+staging deployment, supply `SPF_AI_TEST_URL` and `SPF_AI_TEST_TOKEN` through
+the environment. Keep the token out of source files and shell history.
+Run `npm run test:ai` from the extension directory.
+
+A URL ending in `/vscode/v1` uses a dedicated personal test account. Allow ten
+generations for both dialects across Ask and the four modes. The script
+checks saved turns against the streamed results and requests deletion of
+the test sessions, including on failure. A legacy URL uses the private
+service key and exercises Ask and Draft. Providers may retain inputs.
+Remove the environment credentials after testing.
+
+Check source and installed builds with the sidebar offline, in Restricted
+Mode and in a trusted workspace. Verify the account, explicit consent,
+references, stop, history and deletion. For both dialects, try a minimal
+`NOP` and `END` program. Check that the original editor remains unchanged
+on cancellation, failed validation and read-only comparison. Rotate the
+test token and confirm that the old credential is rejected.
 
 ## Update the parsers
 
