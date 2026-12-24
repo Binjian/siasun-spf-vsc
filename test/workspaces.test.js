@@ -1,0 +1,133 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { WorkspaceClient } = require('../out/workspaces');
+
+const base = 'https://example.invalid/api/vscode/v1';
+const key = 'personal-token';
+const client = new WorkspaceClient(base + '/', key, new AbortController().signal);
+const input = { prompt: 'Count', dialect: 'rc4' };
+const identity = { session_id: 'chat', turn_id: 'first' };
+const metadata = { ...identity, dialect: 'rc4' };
+const validation = { valid: true, syntax_valid: true, dialect: 'rc4' };
+const saved = { ...input, id: 'first', session_id: 'chat', status: 'Complete', code: 'NOP\nEND', validation };
+const source = { number: 3, title: 'Manual', page: 12, excerpt: '说明', path: 'hidden' };
+const event = (name, data) => 'event: ' + name + '\ndata: ' + JSON.stringify(data) + '\n\n';
+const turn = event('turn', metadata);
+const done = 'event: done\ndata: [DONE]\n\n';
+const stream = body => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+
+function replies(t, ...queue) {
+  const mock = t.mock.method(globalThis, 'fetch', async () => queue.shift());
+  return () => mock.mock.calls.map(call => {
+    const [url, options] = call.arguments;
+    assert.equal(options.headers.Authorization, 'Bearer ' + key);
+    assert.equal(options.redirect, 'error');
+    assert.ok(url.startsWith(base + '/'));
+    return [options.method, url.slice(base.length), options.body && JSON.parse(options.body)];
+  });
+}
+
+test('conversation routes require a personal endpoint, omit identity and encode opaque cursors', async t => {
+  const chat = { session_id: 'chat', title: 'Test', user_id: 'hidden' };
+  const requests = replies(t,
+    Response.json(chat), Response.json({ sessions: [chat], next_cursor: 'next' }),
+    Response.json([{ ...saved, sources: [source], thinking: 'hidden' }]), new Response(null, { status: 204 }),
+  );
+  assert.throws(() => new WorkspaceClient('https://example.invalid', key, new AbortController().signal), /vscode/);
+  await assert.rejects(client.read('general', '../other'), /invalid/);
+  const session = await client.create('general', 'Test');
+  assert.deepEqual(session, { id: 'chat', title: 'Test' });
+  assert.deepEqual(await client.history('general', '1&limit=99'), { sessions: [session], nextCursor: 'next' });
+  const [answer] = await client.read('general', 'chat');
+  assert.deepEqual(answer.sources, ['[E3] Manual p. 12 说明']);
+  assert.doesNotMatch(JSON.stringify(answer), /hidden/);
+  await client.remove('general', 'chat');
+  assert.deepEqual(requests(), [
+    ['POST', '/knowledge_base/sessions', { title: 'Test' }],
+    ['GET', '/knowledge_base/session-history?limit=8&cursor=1%26limit%3D99', undefined],
+    ['GET', '/knowledge_base/sessions/chat/turns', undefined],
+    ['DELETE', '/knowledge_base/sessions/chat', undefined],
+  ]);
+});
+
+test('knowledge progress arrives before completion, without thinking or internal reference fields', async t => {
+  let writer;
+  const body = new ReadableStream({ start(controller) { writer = controller; } });
+  const requests = replies(t, stream(body));
+  const updates = [];
+  const pending = client.stream('general', 'chat', input, text => updates.push(text));
+  const start = turn + ': heartbeat\n\nevent: thinking\ndata: hidden\n\ndata: 说明\n\n';
+  for (const byte of Buffer.from(start.replaceAll('\n', '\r\n'))) writer.enqueue(Uint8Array.of(byte));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, ['说明']);
+  writer.enqueue(Buffer.from('data: .\n\n' + event('sources', { ...identity, sources: [source] }) + event('snippets', []) + done));
+  writer.close();
+  const answer = await pending;
+  assert.deepEqual(updates, ['说明', '说明.']);
+  assert.deepEqual(answer.sources, ['[E3] Manual p. 12 说明']);
+  assert.doesNotMatch(JSON.stringify(answer), /hidden/);
+  assert.deepEqual(requests(), [['POST', '/knowledge_base/sessions/chat/stream',
+    { ...input, category: 'NA', resolve_selectors: 'na', think: false }]]);
+});
+
+test('generic stream exposes only corrected code validated for the selected controller', async t => {
+  const wire = turn + event('code', { code: 'stale' }) + event('validation', { ...validation, valid: false })
+    + event('correcting', { attempt: 1 }) + event('code', { code: saved.code }) + event('validation', validation);
+  const requests = replies(t, stream(wire + done), stream(wire + event('error', { error: 'hidden' }) + done));
+  const progress = [];
+  const result = await client.stream('generic', 'chat', input, text => progress.push(text));
+  assert.deepEqual(result.programs, [{ code: saved.code, warnings: [] }]);
+  assert.doesNotMatch(JSON.stringify(progress), /stale|NOP/);
+  await assert.rejects(client.stream('generic', 'chat', input, () => {}), /validated/);
+  assert.equal(requests()[0][1], '/coding_generic/sessions/chat/stream');
+});
+
+test('partial, mismatched and invalid historical programs stay read-only', async t => {
+  replies(t, Response.json([
+    saved, { ...saved, status: 'Partial' }, { ...saved, validation: null },
+    { ...saved, validation: { ...validation, dialect: 'rc5' } }, { ...saved, host_language: 'cpp' },
+    { ...saved, validation: { ...validation, diagnostics: [{ severity: 'error' }] } },
+  ]));
+  const history = await client.read('generic', 'chat');
+  assert.deepEqual(history.map(turn => turn.programs.length), [1, 0, 0, 0, 0, 0]);
+});
+
+test('templates resume a waiting turn, keep macro text and offer only validated expansions', async t => {
+  const snippet = { dialect: 'rc4', template_code: 'MACRO', code: saved.code, validation };
+  const waiting = { ...saved, category: 'NA', status: 'AwaitingSelection', code: 'Select category' };
+  const body = event('turn', { ...metadata, category: 'welding' }) + 'data: Explanation\n\n'
+    + event('snippets', [snippet, { ...snippet, validation: { ...validation, syntax_valid: false } }]) + done;
+  const requests = replies(t,
+    Response.json({ welding: '焊接' }), Response.json([{ id: 'first' }]), Response.json(waiting), stream(body),
+  );
+  assert.deepEqual(await client.categories('rc4'), { welding: '焊接' });
+  const [pending] = await client.read('template', 'chat');
+  assert.equal(pending.status, 'AwaitingSelection');
+  assert.deepEqual(pending.programs, []);
+  const resume = { ...input, category: 'welding', turnId: pending.id };
+  const result = await client.stream('template', 'chat', resume, () => {});
+  assert.equal(result.text, 'Explanation\n\nMACRO');
+  assert.deepEqual(result.programs, [{ code: saved.code, warnings: [] }]);
+  assert.deepEqual(requests(), [
+    ['GET', '/program_rag/categories?dialect=rc4', undefined],
+    ['GET', '/program_rag/sessions/chat/turn-summaries', undefined],
+    ['GET', '/program_rag/sessions/chat/turns/first', undefined],
+    ['POST', '/coding_template/sessions/chat/stream',
+      { ...input, category: 'welding', think: false, selection_action: { turn_id: 'first' } }],
+  ]);
+});
+
+test('rejects misdirected sources, history and selection continuations', async t => {
+  const body = turn + event('sources', { ...identity, turn_id: 'other', sources: [source] }) + 'data: message\n\n' + done;
+  const responses = replies(t,
+    stream(body), Response.json([{ ...saved, session_id: 'other' }]), Response.json([{ id: '../other' }]),
+    stream(event('turn', { ...metadata, category: 'welding' }) + 'data: message\n\n' + event('snippets', []) + done),
+  );
+  await assert.rejects(client.stream('general', 'chat', input, () => {}), /invalid/);
+  await assert.rejects(client.read('generic', 'chat'), /invalid/);
+  await assert.rejects(client.read('template', 'chat'), /invalid/);
+  await assert.rejects(client.stream('template', 'chat', { ...input, category: 'NA' }, () => {}), /invalid/);
+  const resume = { ...input, category: 'welding', turnId: 'other' };
+  await assert.rejects(client.stream('template', 'chat', resume, () => {}), /invalid/);
+  assert.equal(responses().length, 4);
+});
