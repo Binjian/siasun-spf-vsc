@@ -37,7 +37,7 @@
     "package:lsp": "npm run build:lsp && npm run test:lsp && node scripts/package-lsp.js",
     "test:lsp": "node test/server.test.js --standalone",
     "test:host": "npm run compile && node scripts/test-host.js",
-    "test:ai": "node scripts/test-ai.js",
+    "test:ai": "npm run compile && node scripts/test-ai.js",
     "test:vsix": "node scripts/test-host.js --vsix"
   },
   "dependencies": {
