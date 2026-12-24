@@ -88,6 +88,11 @@ export async function draft(baseUrl: string, key: string, dialect: Dialect, prom
   const base = endpoint(baseUrl);
   const body = isPublic(base) ? {} : { user_id: randomUUID() };
   const session = identifier(record(await json(base + '/coding/sessions', key, signal, 'POST', body)).session_id);
+  return draftInSession(base, key, dialect, prompt, signal, session);
+}
+
+export async function draftInSession(baseUrl: string, key: string, dialect: Dialect, prompt: string, signal: AbortSignal, session: string) {
+  const base = endpoint(baseUrl);
   const result = new Draft();
   let started = false;
   const request = { prompt, dialect, think: false };
