@@ -131,3 +131,62 @@ test('rejects misdirected sources, history and selection continuations', async t
   await assert.rejects(client.stream('template', 'chat', resume, () => {}), /invalid/);
   assert.equal(responses().length, 4);
 });
+
+const sourceInput = { prompt: 'NOP\r\n// 🙃 测试\r\nEND', dialect: 'rc5', language: 'zh', filename: 'demo.spf' };
+const analysis = {
+  ...identity, id: 'first', dialect: 'rc5', status: 'Complete', analysis: 'Explanation',
+  original_code: sourceInput.prompt, annotated_code: '// First\r\n' + sourceInput.prompt,
+  validation: { dialect: 'rc5', diagnostics: [{ start: [1, 2], message: 'Check bounds' }] },
+  sources: [source],
+};
+const analysisFrame = result => event('turn', identity) + event('progress', { phase: 'comments', completed: 2, total: 3 })
+  + event('result', result) + done;
+
+test('source analysis binds the result to the submitted text and supports a read-only comparison', async t => {
+  const requests = replies(t, stream(analysisFrame(analysis)), Response.json([analysis]));
+  const progress = [];
+  const result = await client.stream('analysis', 'chat', sourceInput, message => progress.push(message));
+  assert.deepEqual(progress, ['comments 2/3…']);
+  assert.equal(result.original, sourceInput.prompt);
+  assert.equal(result.annotated, analysis.annotated_code);
+  assert.equal(result.text, 'Explanation\nLine 1 — Check bounds');
+  assert.deepEqual(result.sources, ['[E3] Manual p. 12 说明']);
+  assert.deepEqual(result.programs, []);
+  assert.deepEqual(await client.read('analysis', 'chat'), [result]);
+  assert.deepEqual(requests(), [
+    ['POST', '/coding_analysis/sessions/chat/stream', {
+      code: sourceInput.prompt, dialect: 'rc5', language: 'zh', filename: 'demo.spf', category: 'NA', resolve_selectors: 'na',
+    }],
+    ['GET', '/coding_analysis/sessions/chat/turns', undefined],
+  ]);
+});
+
+test('partial analysis shows diagnostics without comparison or editor actions', async t => {
+  const partial = { ...analysis, status: 'Partial', error: 'hidden', annotated_code: 'changed' };
+  replies(t, stream(analysisFrame(partial)));
+  const result = await client.stream('analysis', 'chat', sourceInput, () => {});
+  assert.equal(result.status, 'Partial');
+  assert.match(result.text, /Check bounds/);
+  assert.doesNotMatch(JSON.stringify(result), /hidden|changed/);
+  assert.equal(result.original, undefined);
+  assert.equal(result.annotated, undefined);
+  assert.deepEqual(result.programs, []);
+});
+
+test('analysis rejects path disclosure, mismatched originals, instruction edits and interrupted results', async t => {
+  const cases = [
+    { id: 'other' }, { session_id: 'other' }, { dialect: 'rc4' },
+    { original_code: 'END', annotated_code: 'END' }, { annotated_code: 'NOP\nEND' },
+    { annotated_code: 'SET I1 1\r\n' + sourceInput.prompt },
+    { annotated_code: sourceInput.prompt.replaceAll('\r\n', '\n') },
+    { annotated_code: '// injected\rSET I1 1\r\n' + sourceInput.prompt },
+    { status: 'Complete', error: 'hidden' },
+  ];
+  const requests = replies(t, ...cases.map(change => stream(analysisFrame({ ...analysis, ...change }))),
+    stream(event('turn', identity) + done), stream(analysisFrame(analysis).replace(done, '')));
+  await assert.rejects(client.stream('analysis', 'chat', { ...sourceInput, filename: '/secret/file' }, () => {}), /invalid/);
+  assert.deepEqual(requests(), []);
+  for (let index = 0; index < cases.length + 2; index++) {
+    await assert.rejects(client.stream('analysis', 'chat', sourceInput, () => {}), /invalid/);
+  }
+});

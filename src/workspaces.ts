@@ -2,7 +2,7 @@ import { Draft, validated } from './backend';
 import type { Dialect } from './catalog';
 import { check, endpoint, events, identifier, isPublic, json, parse, record } from './transport';
 
-export type Mode = 'general' | 'generic' | 'template';
+export type Mode = 'general' | 'generic' | 'template' | 'analysis';
 export interface Session { id: string; title: string }
 export interface Turn {
   id: string;
@@ -30,6 +30,7 @@ const routes = {
   general: { sessions: '/knowledge_base', stream: '/knowledge_base' },
   generic: { sessions: '/coding', stream: '/coding_generic' },
   template: { sessions: '/program_rag', stream: '/coding_template' },
+  analysis: { sessions: '/coding_analysis', stream: '/coding_analysis' },
 };
 
 function session(value: unknown): Session {
@@ -72,6 +73,43 @@ function addSnippets(turn: Turn, snippets: unknown) {
   }
 }
 
+// The analysis service may add full-line comments. Check the actual text
+// so a malformed annotation cannot replace an instruction or alter line endings.
+function checkAnnotations(original: string, annotated: string) {
+  let offset = 0;
+  for (const [line] of annotated.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+    if (original.startsWith(line, offset)) {
+      offset += line.length;
+    } else {
+      check(/^[ \t]*\/\/[^\r\n]*\r?\n$/.test(line));
+    }
+  }
+  check(offset === original.length);
+}
+
+function analysis(turn: Turn, item: Record<string, unknown>) {
+  const { original_code, annotated_code, analysis, validation } = item;
+  check(typeof original_code === 'string' && original_code.trim() && typeof analysis === 'string');
+  turn.prompt = original_code;
+  turn.text = analysis;
+  if (turn.status === 'Complete') {
+    check(typeof annotated_code === 'string' && annotated_code.trim() && analysis.trim() && !item.error);
+    checkAnnotations(original_code, annotated_code);
+    turn.original = original_code;
+    turn.annotated = annotated_code;
+  }
+  const report = record(validation ?? {});
+  check(report.dialect === undefined || report.dialect === turn.dialect);
+  const diagnostics = report.diagnostics ?? [];
+  check(Array.isArray(diagnostics));
+  for (const diagnostic of diagnostics) {
+    const { message, start } = record(diagnostic);
+    if (typeof message !== 'string') continue;
+    const line = Array.isArray(start) && Number.isSafeInteger(start[0]) ? 'Line ' + start[0] + ' — ' : '';
+    turn.text += '\n' + line + message;
+  }
+}
+
 function savedTurn(mode: Mode, session: string, value: unknown): Turn {
   const item = record(value);
   const { id, session_id, status, dialect, category, prompt, code } = item;
@@ -81,11 +119,15 @@ function savedTurn(mode: Mode, session: string, value: unknown): Turn {
     id: identifier(id), prompt: '', text: '', status, dialect, sources: sources(item.sources), programs: [],
   };
   if (typeof category === 'string') turn.category = category;
-  check(typeof prompt === 'string' && typeof code === 'string');
-  turn.prompt = prompt;
-  turn.text = code;
-  if (mode === 'generic') addProgram(turn, item);
-  if (mode === 'template') addSnippets(turn, item.snippets ?? []);
+  if (mode === 'analysis') {
+    analysis(turn, item);
+  } else {
+    check(typeof prompt === 'string' && typeof code === 'string');
+    turn.prompt = prompt;
+    turn.text = code;
+    if (mode === 'generic') addProgram(turn, item);
+    if (mode === 'template') addSnippets(turn, item.snippets ?? []);
+  }
   return turn;
 }
 
@@ -93,6 +135,10 @@ function payload(mode: Mode, input: Input) {
   const { prompt, dialect, category, turnId } = input;
   check((dialect === 'rc4' || dialect === 'rc5') && prompt.trim());
   const selectors = { dialect, category: 'NA', resolve_selectors: 'na' };
+  if (mode === 'analysis') {
+    check(!input.filename || !/[\\/]/.test(input.filename));
+    return { code: prompt, ...selectors, language: input.language ?? 'en', filename: input.filename };
+  }
   if (mode === 'template') {
     check(category && category !== 'NA');
     return { prompt, dialect, category, think: false,
@@ -159,12 +205,13 @@ export class WorkspaceClient {
     const draft = new Draft();
     const { prompt, dialect } = input;
     let turn: Turn | undefined;
+    let result: Turn | undefined;
     let snippets: unknown;
     for await (const { name, value } of events(this.base, this.key, this.signal, route.sessions, route.stream, id, payload(mode, input))) {
       if (name === 'turn') {
         const meta = record(parse(value));
         check(!turn && meta.session_id === id && !meta.host_language);
-        check(meta.dialect === dialect);
+        check(meta.dialect === dialect || (mode === 'analysis' && meta.dialect === undefined));
         check(!input.turnId || input.turnId === meta.turn_id);
         const pending = mode === 'template' && meta.status === 'AwaitingSelection';
         check(pending || meta.status === undefined || meta.status === 'Complete');
@@ -174,7 +221,7 @@ export class WorkspaceClient {
         if (typeof meta.category === 'string') turn.category = meta.category;
         continue;
       }
-      check(turn);
+      check(turn && !result);
       if (name === 'sources') {
         const data = record(parse(value));
         check(data.session_id === id && data.turn_id === turn.id);
@@ -182,6 +229,17 @@ export class WorkspaceClient {
       } else if (mode === 'generic') {
         draft.update(name, value);
         if (name !== 'message') onUpdate(name === 'correcting' ? 'Correcting program…' : 'Validating program…');
+      } else if (mode === 'analysis') {
+        if (name === 'progress') {
+          const { phase, completed, total } = record(parse(value));
+          check(typeof phase === 'string' && ['parsing', 'retrieval', 'explanation', 'comments'].includes(phase));
+          check(Number.isSafeInteger(completed) && Number.isSafeInteger(total));
+          onUpdate(phase + (total ? ' ' + completed + '/' + total : '') + '…');
+        } else {
+          check(name === 'result');
+          result = savedTurn(mode, id, parse(value));
+          check(result.id === turn.id && result.dialect === dialect && result.prompt === prompt);
+        }
       } else if (name === 'message') {
         check(snippets === undefined);
         turn.text += value;
@@ -192,6 +250,10 @@ export class WorkspaceClient {
       }
     }
     check(turn);
+    if (mode === 'analysis') {
+      check(result);
+      return result;
+    }
     if (mode === 'generic') {
       const program = draft.finish(dialect);
       turn.text = program.code;
