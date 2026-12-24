@@ -37,6 +37,7 @@
     "package:lsp": "npm run build:lsp && npm run test:lsp && node scripts/package-lsp.js",
     "test:lsp": "node test/server.test.js --standalone",
     "test:host": "npm run compile && node scripts/test-host.js",
+    "test:ai": "node scripts/test-ai.js",
     "test:vsix": "node scripts/test-host.js --vsix"
   },
   "dependencies": {
@@ -114,6 +115,12 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "siasunSpf.testConnection",
+        "title": "Test AI Connection",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "siasunSpf.clearApiKey",
         "title": "Clear Backend API Key",
         "category": "SIASUN SPF",
@@ -162,7 +169,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Optional llm-backend base URL. Use HTTPS, or HTTP on loopback, for example http://127.0.0.1:40000. Leave empty for offline use."
+          "description": "Optional llm-backend URL. Use HTTPS with the /vscode/v1 suffix for personal tokens and conversations. Legacy URLs support Ask and Draft. HTTP is allowed on loopback. Leave empty for offline use."
         }
       }
     }

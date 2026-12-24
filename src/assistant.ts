@@ -1,8 +1,17 @@
 import type * as VSCode from 'vscode';
-import { ask, draft, endpoint } from './backend';
+import { ask, draft, endpoint, getAccount, isPublic } from './backend';
 import { Dialect } from './catalog';
 
-const maxInput = 32_000;
+export const maxInput = 32_000;
+
+export function configuredBase(workspace: typeof VSCode.workspace) {
+  const configured = workspace.getConfiguration('siasunSpf').get<string>('backendUrl');
+  return configured?.trim() ? endpoint(configured) : undefined;
+}
+
+export function secretId(url: string) {
+  return 'siasunSpf.apiKey:' + url;
+}
 
 export function registerAssistant(
   vscode: typeof VSCode,
@@ -20,16 +29,15 @@ export function registerAssistant(
         void window.showWarningMessage('Backend commands require a trusted workspace.');
         return;
       }
-      const configured = workspace.getConfiguration('siasunSpf').get<string>('backendUrl');
-      if (!configured) {
-        const settings = 'Open Settings';
-        const choice = await window.showInformationMessage('Set the SIASUN SPF backend URL to enable online assistance.', settings);
-        if (choice === settings) await vscode.commands.executeCommand('workbench.action.openSettings', 'siasunSpf.backendUrl');
-        return;
-      }
       try {
-        const url = endpoint(configured);
-        await run(url, 'siasunSpf.apiKey:' + url);
+        const url = configuredBase(workspace);
+        if (!url) {
+          const settings = 'Open Settings';
+          const choice = await window.showInformationMessage('Set the SIASUN SPF backend URL to enable online assistance.', settings);
+          if (choice === settings) await vscode.commands.executeCommand('workbench.action.openSettings', 'siasunSpf.backendUrl');
+          return;
+        }
+        await run(url, secretId(url));
       } catch (error) {
         void window.showErrorMessage(error instanceof Error ? error.message : 'SPF assistance failed.');
       }
@@ -43,7 +51,7 @@ export function registerAssistant(
 
   async function setKey(url: string, secret: string) {
     const key = await window.showInputBox({
-      title: 'Set API key for ' + url,
+      title: (isPublic(url) ? 'Set personal access token for ' : 'Set API key for ') + url,
       prompt: 'Stored in VS Code SecretStorage for this backend only.',
       password: true, ignoreFocusOut: true,
       validateInput: value => value.trim() ? undefined : 'Enter the backend API key.',
@@ -59,6 +67,43 @@ export function registerAssistant(
   register('clearApiKey', async (_, secret) => {
     await context.secrets.delete(secret);
     void window.showInformationMessage('SPF backend API key cleared for this URL.');
+  });
+
+  async function request<T>(title: string, run: (signal: AbortSignal) => Promise<T>) {
+    return window.withProgress({
+      title, location: vscode.ProgressLocation.Notification, cancellable: true,
+    }, async (_, token) => {
+      const controller = new AbortController();
+      requests.add(controller);
+      const cancel = token.onCancellationRequested(() => controller.abort());
+      const timer = setTimeout(() => controller.abort(), 180_000);
+      try {
+        const result = await run(controller.signal);
+        if (!controller.signal.aborted) return result;
+      } catch (error) {
+        if (token.isCancellationRequested) return;
+        if (controller.signal.aborted) throw new Error('SPF request timed out after three minutes.');
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        cancel.dispose();
+        requests.delete(controller);
+      }
+    });
+  }
+
+  register('testConnection', async (url, secret) => {
+    if (!isPublic(url)) {
+      void window.showInformationMessage('Account checks need a backend URL ending in /vscode/v1. Ask and Draft remain available on legacy servers.');
+      return;
+    }
+    const key = await context.secrets.get(secret) || await setKey(url, secret);
+    if (!key) return;
+    const account = await request('Checking ' + url, signal => getAccount(url, key, signal));
+    if (account && configuredBase(workspace) === url && await context.secrets.get(secret) === key) {
+      void window.showInformationMessage('Connected to ' + url + ' as ' + account.userId +
+        '. Token expires ' + new Date(account.expiresAt).toLocaleString() + '.');
+    }
   });
 
   for (const mode of ['ask', 'draft'] as const) {
@@ -90,27 +135,10 @@ export function registerAssistant(
       const key = await context.secrets.get(secret) || await setKey(url, secret);
       if (!key) return;
 
-      const answer = await window.withProgress({
-        title, location: vscode.ProgressLocation.Notification, cancellable: true,
-      }, async (_, token) => {
-        const controller = new AbortController();
-        requests.add(controller);
-        const cancel = token.onCancellationRequested(() => controller.abort());
-        const timer = setTimeout(() => controller.abort(), 180_000);
-        try {
-          const result = await (generate ? draft : ask)(url, key, dialect, input, controller.signal);
-          if (!controller.signal.aborted) return result;
-        } catch (error) {
-          if (token.isCancellationRequested) return;
-          if (controller.signal.aborted) throw new Error('SPF request timed out after three minutes.');
-          throw error;
-        } finally {
-          clearTimeout(timer);
-          cancel.dispose();
-          requests.delete(controller);
-        }
-      });
-      if (!answer) return;
+      if (configuredBase(workspace) !== url || !workspace.isTrusted) return;
+      const answer = await request<string | Awaited<ReturnType<typeof draft>>>(title,
+        signal => (generate ? draft : ask)(url, key, dialect, input, signal));
+      if (!answer || configuredBase(workspace) !== url || await context.secrets.get(secret) !== key) return;
       if (typeof answer === 'string') return showText(answer);
       await openProgram(dialect, answer.code);
       const review = 'Review the draft, taught positions, frames, I/O and interlocks with a qualified engineer before controller use.';

@@ -7,7 +7,7 @@ function editor(t) {
   const credentials = new Map();
   const state = {
     url: 'https://example.invalid/api', selection: 'SET I1 42', choice: 'Send Prompt Only',
-    answers: [], errors: [], dialogs: [], requests: [],
+    answers: [], errors: [], dialogs: [], requests: [], notices: [],
     run: id => handlers['siasunSpf.' + id](),
   };
   const vscode = {
@@ -20,7 +20,7 @@ function editor(t) {
     window: {
       showInputBox: options => options.password ? state.key : 'Explain the counter',
       showErrorMessage: error => state.errors.push(error),
-      showInformationMessage() {},
+      showInformationMessage: message => state.notices.push(message),
       showWarningMessage: (message, options, ...choices) => {
         state.dialogs.push({ message, options, choices });
         return state.choice;
@@ -89,6 +89,32 @@ test('the key is scoped to one endpoint and clearing it prevents reuse', async t
   assert.equal(app.requests[0].url, first + '/iqav1');
   assert.equal(app.requests[0].headers.Authorization, 'Bearer fixture');
   assert.deepEqual(app.errors, []);
+});
+
+test('account checks are explicit and only use the configured personal-token endpoint', async t => {
+  const app = editor(t);
+  await app.run('testConnection');
+  assert.deepEqual(app.requests, []);
+  app.url = 'https://example.invalid/vscode/v1/';
+  await app.run('setApiKey');
+  assert.deepEqual(app.requests, []);
+  app.respond = () => Response.json({
+    user_id: 'alice', expires_at: '2031-01-01T12:00:00Z',
+    capabilities: ['knowledge_base'], limits: { per_minute: 10, per_day: 100, concurrent: 2 },
+  });
+  await app.run('testConnection');
+  assert.deepEqual(app.errors, []);
+  assert.match(app.notices.at(-1), /alice/);
+  assert.equal(app.requests[0].url, app.url + 'me');
+  assert.equal(app.requests[0].headers.Authorization, 'Bearer fixture');
+  app.respond = () => new Response('', { status: 401 });
+  await app.run('testConnection');
+  assert.equal(app.errors.length, 1);
+  assert.equal(app.requests.length, 2);
+  assert.ok(app.requests.every(r => r.url === app.url + 'me'));
+  app.workspace.isTrusted = false;
+  await app.run('testConnection');
+  assert.equal(app.requests.length, 2);
 });
 
 test('cancelling a pending request aborts delivery even if the transport returns a late answer', async t => {
