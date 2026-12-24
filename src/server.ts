@@ -1,0 +1,113 @@
+import { createConnection, TextDocuments, TextDocumentSyncKind } from 'vscode-languageserver/node';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import { createAnalyzer } from './analysis';
+import { SpfDocument } from './service';
+
+const connection = createConnection();
+const documents = new TextDocuments(TextDocument);
+let analyzer: Awaited<ReturnType<typeof createAnalyzer>>;
+let canConfigure = false;
+
+connection.onInitialize(async ({ capabilities }) => {
+  canConfigure = capabilities.workspace?.configuration === true;
+  analyzer = await createAnalyzer();
+  return {
+    capabilities: {
+      textDocumentSync: { openClose: true, change: TextDocumentSyncKind.Incremental },
+      completionProvider: {},
+      hoverProvider: true,
+      definitionProvider: true,
+      documentSymbolProvider: true,
+      documentFormattingProvider: true,
+      documentRangeFormattingProvider: true,
+    },
+  };
+});
+
+async function configure(document: TextDocument) {
+  const settings = canConfigure
+    ? await connection.workspace.getConfiguration({ scopeUri: document.uri, section: 'siasunSpf' })
+    : undefined;
+  const dialect = settings?.dialect === 'rc4' ? 'rc4' : 'rc5';
+  return { service: new SpfDocument(document, dialect, analyzer), diagnostics: settings?.diagnostics !== false };
+}
+
+const sessions = new Map<string, ReturnType<typeof configure>>();
+const timers = new Map<string, NodeJS.Timeout>();
+
+// Wait for per-file settings without using a stale dialect, offset or document
+// if another notification arrives while the client is answering.
+async function withDocument<T>(uri: string, run: (service: SpfDocument, diagnostics: boolean) => T) {
+  const document = documents.get(uri);
+  if (!document) return null;
+  let session = sessions.get(uri);
+  if (!session) {
+    session = configure(document);
+    sessions.set(uri, session);
+  }
+  const version = document.version;
+  const state = await session.catch(() => undefined);
+  if (sessions.get(uri) !== session) return null;
+  if (!state) {
+    // Retry on the next request or edit. Never format with a guessed dialect.
+    sessions.delete(uri);
+    connection.console.error('Could not load SPF settings. Will retry on the next request.');
+    await connection.sendDiagnostics({ uri, diagnostics: [] });
+    return null;
+  }
+  if (document.version !== version) return null;
+  return run(state.service, state.diagnostics);
+}
+
+function cancelCheck(uri: string) {
+  clearTimeout(timers.get(uri));
+  timers.delete(uri);
+}
+
+function check(document: TextDocument) {
+  const { uri } = document;
+  cancelCheck(uri);
+  void withDocument(uri, (service, enabled) => connection.sendDiagnostics({
+    uri, version: document.version, diagnostics: enabled ? service.diagnostics() : [],
+  })).catch(() => connection.console.error('Could not publish SPF diagnostics.'));
+}
+
+function refresh(document: TextDocument) {
+  sessions.delete(document.uri);
+  check(document);
+}
+
+connection.onDidChangeConfiguration(() => documents.all().forEach(refresh));
+documents.onDidChangeContent(({ document }) => {
+  const { uri } = document;
+  // TextDocuments fires this event on initial open as well as on edits.
+  if (!sessions.has(uri)) return check(document);
+  cancelCheck(uri);
+  timers.set(uri, setTimeout(() => check(document), 200));
+});
+documents.onDidClose(({ document: { uri } }) => {
+  cancelCheck(uri);
+  sessions.delete(uri);
+  void connection.sendDiagnostics({ uri, diagnostics: [] });
+});
+
+connection.onCompletion(({ textDocument, position }) =>
+  withDocument(textDocument.uri, service => service.completions(position)));
+connection.onHover(({ textDocument, position }) =>
+  withDocument(textDocument.uri, service => service.hover(position)));
+connection.onDefinition(({ textDocument, position }) =>
+  withDocument(textDocument.uri, service => service.definitions(position)));
+connection.onDocumentSymbol(({ textDocument }) =>
+  withDocument(textDocument.uri, service => service.symbols()));
+connection.onDocumentFormatting(({ textDocument, options }) =>
+  withDocument(textDocument.uri, service => service.format(options)));
+connection.onDocumentRangeFormatting(({ textDocument, options, range }) =>
+  withDocument(textDocument.uri, service => service.format(options, range)));
+
+connection.onShutdown(() => {
+  timers.forEach(clearTimeout);
+  sessions.clear();
+  analyzer.dispose();
+});
+documents.listen(connection);
+connection.listen();

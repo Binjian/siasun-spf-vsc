@@ -1,0 +1,100 @@
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { EventEmitter, once } = require('node:events');
+const test = require('node:test');
+const { createProtocolConnection, TextDocumentSyncKind } = require('vscode-languageserver/node');
+const { TextDocument } = require('vscode-languageserver-textdocument');
+
+test('stdio server keeps settings, incremental edits and diagnostics scoped to each document', { timeout: 10000 }, async t => {
+  const server = spawn(process.execPath, [require.resolve('../out/server'), '--stdio'], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const rpc = createProtocolConnection(server.stdout, server.stdin);
+  t.after(() => {
+    rpc.dispose();
+    if (server.exitCode === null) server.kill();
+  });
+  const modern = 'untitled:counter.spf';
+  const legacy = 'file:///jobs/legacy.spf';
+  const settings = new Map([
+    [modern, { dialect: 'rc5', diagnostics: true }],
+    [legacy, { dialect: 'rc4', diagnostics: true }],
+  ]);
+  let rejectSettings = false;
+  rpc.onRequest('workspace/configuration', ({ items }) => {
+    if (rejectSettings) {
+      rejectSettings = false;
+      throw new Error('Settings temporarily unavailable');
+    }
+    return items.map(({ section, scopeUri }) => section === 'siasunSpf' ? settings.get(scopeUri) : null);
+  });
+  const published = new EventEmitter();
+  rpc.onNotification('textDocument/publishDiagnostics', params => published.emit(params.uri, params));
+  async function nextIssues(uri) {
+    return (await once(published, uri, { signal: t.signal }))[0];
+  }
+  rpc.listen();
+  const { capabilities } = await rpc.sendRequest('initialize', {
+    processId: process.pid, rootUri: null, capabilities: { workspace: { configuration: true } },
+  });
+  assert.equal(capabilities.textDocumentSync.change, TextDocumentSyncKind.Incremental);
+  for (const feature of ['completion', 'hover', 'definition', 'documentSymbol', 'documentFormatting', 'documentRangeFormatting']) {
+    assert.ok(capabilities[feature + 'Provider'], feature);
+  }
+  await rpc.sendNotification('initialized', {});
+
+  function open(uri, text) {
+    const result = nextIssues(uri);
+    void rpc.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'siasun-spf', version: 1, text },
+    });
+    return result;
+  }
+  const text = 'NOP\r\n// MOVJ 🤖\r\nI[1]=0\r\nGOTO "a🤖"\r\nEND';
+  const [rc5, rc4] = await Promise.all([open(modern, text), open(legacy, 'NOP\nGOTO L10\nEND')]);
+  assert.equal(rc5.diagnostics[0].source, 'SIASUN RC5');
+  assert.equal(rc4.diagnostics[0].source, 'SIASUN RC4');
+  assert.equal(rc5.diagnostics[0].code, 'label');
+  assert.deepEqual(rc5.diagnostics[0].range, { start: { line: 3, character: 5 }, end: { line: 3, character: 10 } });
+
+  const request = (method, params) => rpc.sendRequest('textDocument/' + method, {
+    textDocument: { uri: modern }, ...params,
+  });
+  assert.equal(await request('hover', { position: { line: 1, character: 4 } }), null);
+  const updated = nextIssues(modern);
+  const insert = { line: 4, character: 0 };
+  await rpc.sendNotification('textDocument/didChange', {
+    textDocument: { uri: modern, version: 2 },
+    contentChanges: [{ range: { start: insert, end: insert }, text: 'LABEL "a🤖"\r\n' }],
+  });
+  assert.deepEqual(await updated, { uri: modern, version: 2, diagnostics: [] });
+  const locations = await request('definition', { position: { line: 3, character: 7 } });
+  assert.equal(locations[0].range.start.line, 4);
+
+  settings.get(legacy).diagnostics = false;
+  const cleared = nextIssues(legacy);
+  await rpc.sendNotification('workspace/didChangeConfiguration', { settings: null });
+  assert.deepEqual((await cleared).diagnostics, []);
+  const options = { tabSize: 2, insertSpaces: true };
+  const edits = await request('formatting', { options });
+  const doc = TextDocument.create(modern, 'siasun-spf', 2, text.replace('END', 'LABEL "a🤖"\r\nEND'));
+  assert.equal(TextDocument.applyEdits(doc, edits), doc.getText().replace('I[1]=0', 'I[1] = 0'));
+
+  const closed = nextIssues(legacy);
+  await rpc.sendNotification('textDocument/didClose', { textDocument: { uri: legacy } });
+  assert.deepEqual(await closed, { uri: legacy, diagnostics: [] });
+  assert.equal(await rpc.sendRequest('textDocument/documentSymbol', { textDocument: { uri: legacy } }), null);
+
+  // A failed settings request must not poison subsequent requests or guess RC5.
+  rejectSettings = true;
+  assert.deepEqual((await open(legacy, 'NOP\nMOVJ   P1 VJ=20 ACC=50 CNT=0\nEND')).diagnostics, []);
+  const recovered = await rpc.sendRequest('textDocument/formatting', { textDocument: { uri: legacy }, options });
+  assert.deepEqual(recovered, [{
+    range: { start: { line: 1, character: 4 }, end: { line: 1, character: 7 } }, newText: ' ',
+  }]);
+
+  await rpc.sendRequest('shutdown');
+  const exited = once(server, 'exit');
+  await rpc.sendNotification('exit');
+  assert.deepEqual(await exited, [0, null]);
+});

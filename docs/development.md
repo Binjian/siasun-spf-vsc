@@ -13,7 +13,7 @@ npm test
 npm run package
 ```
 
-The last command uses the pinned VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.1.0.vsix` for version 0.1.0. The VSIX is a build output ignored by Git. The allowlist in `.vscodeignore` includes the extension, runtime, grammars, parser licenses and Marketplace readme. Tests and project documentation stay in the checkout.
+The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.2.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
 To develop interactively, open this folder as a workspace and press **F5**. Try both files in [examples](../examples). Select the matching dialect in the status bar. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
@@ -27,8 +27,10 @@ npm run test:vsix
 The first command tests the source build. The second installs the previously built VSIX in a temporary directory and runs the same tests against its contents. To keep the extension in your regular editor, install the package separately.
 
 ```sh
-code --install-extension ./siasun-spf-0.1.0.vsix
+code --install-extension ./siasun-spf-0.2.0.vsix
 ```
+
+See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
 
 ## Test the optional backend
 
@@ -48,4 +50,4 @@ Only maintainers updating the grammars need that checkout and Clang with WebAsse
 
 Follow the [step-by-step Marketplace publishing tutorial](publishing.md) for a first release or an update. It covers the publisher ID, distribution license, VSIX inspection, browser and CLI publishing, and verification in a fresh VS Code profile.
 
-Packaging and testing never publish the extension. The local build uses `spf-tools-local` and `UNLICENSED`. Replace both before public distribution.
+Packaging and testing never publish the extension. The current manifest uses publisher `robot-tools` and refers to `LICENSE.txt`. Verify both against the intended listing before public distribution.

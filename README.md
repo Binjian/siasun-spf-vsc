@@ -1,10 +1,10 @@
 # SPF Assistant for SIASUN
 
-Write SIASUN Script Language (`.spf`) programs in desktop VS Code. Local editing works offline, including in Restricted Mode. The extension bundles separate RC4 and RC5 parsers. You can also connect a compatible llm-backend for questions and program drafts.
+Write SIASUN Script Language (`.spf`) programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions and program drafts.
 
 ## First program
 
-1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.1.0.vsix`. Use VS Code 1.96 or later.
+1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.2.0.vsix`. Use VS Code 1.96 or later.
 2. Open a `.spf` file or run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
 3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.
@@ -34,6 +34,27 @@ Rename only the jump target to see a warning in Problems. Both controller famili
 The Problems panel shows syntax errors and, after successful parsing, duplicate or unresolved labels. For exported jobs, checks cover the instruction section from `#INST` up to `#PARAM`. Metadata, taught positions and external jobs are outside this check. The RC5 grammar expects `NOP` through `END` without internal blank lines. Its ordinary motion and application-specific motion forms differ. The more permissive RC4 grammar also accepts fragments.
 
 Set `siasunSpf.diagnostics` to `false` to disable Problems entries. Local analysis skips files above one million UTF-16 units and reports a warning if parsing times out. Up to 100 issues appear per file.
+
+## Formatting
+
+Check the dialect in the status bar, then run **Format Document** or select lines and run **Format Selection**. The formatter indents blocks and adjusts spacing where the dialect permits it. For example, RC5 `I[1]=I[1]+1` becomes `I[1] = I[1] + 1`. RC4 motion parameters keep their compact form, such as `VJ=20`.
+
+The formatter preserves comments, strings, line endings and job data outside the instruction section. It skips files with syntax errors, files over the analysis limit and jobs that time out. It also skips edits if the revised instructions parse differently.
+
+To opt into formatting on save for SPF files, add these entries to your VS Code `settings.json`. Adjust the tab settings to match your project.
+
+```json
+{
+  "siasunSpf.dialect": "rc5",
+  "siasunSpf.diagnostics": true,
+  "[siasun-spf]": {
+    "editor.defaultFormatter": "robot-tools.siasun-spf",
+    "editor.formatOnSave": true,
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4
+  }
+}
+```
 
 ## Optional online assistance
 

@@ -2,8 +2,8 @@
   "name": "siasun-spf",
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
-  "description": "Write SIASUN RC4 and RC5 robot programs with offline syntax checks, snippets, instruction help, and optional AI drafting.",
-  "version": "0.1.1",
+  "description": "Write SIASUN RC4 and RC5 robot programs with offline linting, formatting, snippets, instruction help and optional AI drafting.",
+  "version": "0.2.0",
   "publisher": "robot-tools",
   "license": "SEE LICENSE IN LICENSE.txt",
   "private": true,
@@ -14,6 +14,7 @@
     "Programming Languages",
     "Snippets",
     "Linters",
+    "Formatters",
     "AI"
   ],
   "keywords": [
@@ -36,6 +37,9 @@
     "test:vsix": "node scripts/test-host.js --vsix"
   },
   "dependencies": {
+    "vscode-languageclient": "9.0.1",
+    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver-textdocument": "1.0.12",
     "web-tree-sitter": "0.25.10"
   },
   "devDependencies": {

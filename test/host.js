@@ -4,12 +4,62 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const vscode = require('vscode');
 
+const execute = vscode.commands.executeCommand;
+const target = vscode.ConfigurationTarget.Workspace;
+
+function text(doc) {
+  return doc.getText().replaceAll('\r\n', '\n');
+}
+
+async function replace(editor, source) {
+  const doc = editor.document;
+  const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
+  assert.ok(await editor.edit(edit => edit.replace(range, source)));
+}
+
+async function expectDiagnostics(doc, dialect) {
+  const deadline = Date.now() + 10000;
+  do {
+    const problems = vscode.languages.getDiagnostics(doc.uri);
+    if (dialect ? problems.length && problems.every(p => p.source === 'SIASUN ' + dialect) : !problems.length) {
+      return problems;
+    }
+    await delay(50);
+  } while (Date.now() < deadline);
+  assert.fail(`Expected ${dialect ?? 'no'} diagnostics on ${doc.uri}, got ${JSON.stringify(vscode.languages.getDiagnostics(doc.uri))}`);
+}
+
+async function checkProviders(uri, snippet, label) {
+  const result = await execute('vscode.executeCompletionItemProvider', uri, new vscode.Position(1, 3));
+  const items = result.items.filter(i => (i.label.label ?? i.label) === 'MOVJ');
+  assert.equal(items.length, 1, 'Expected exactly one MOVJ completion');
+  assert.match(items[0].insertText.value, snippet);
+  const hovers = await execute('vscode.executeHoverProvider', uri, new vscode.Position(1, 2));
+  assert.equal(hovers.length, 1);
+  assert.match(hovers[0].contents.map(c => c.value ?? c).join(' '), /joint/i);
+  const targets = await execute('vscode.executeDefinitionProvider', uri, new vscode.Position(2, 6));
+  assert.equal(targets.length, 1);
+  assert.equal((targets[0].range ?? targets[0].targetRange).start.line, 3);
+  const outline = await execute('vscode.executeDocumentSymbolProvider', uri);
+  assert.deepEqual(outline.map(symbol => symbol.name), [label]);
+}
+
+async function applyFormat(doc, options, range) {
+  const edits = range
+    ? await execute('vscode.executeFormatRangeProvider', doc.uri, range, options)
+    : await execute('vscode.executeFormatDocumentProvider', doc.uri, options);
+  assert.ok(edits?.length, 'Expected formatting edits for ' + doc.uri);
+  const change = new vscode.WorkspaceEdit();
+  change.set(doc.uri, edits);
+  assert.ok(await vscode.workspace.applyEdit(change));
+}
+
 exports.run = async function run() {
   const root = process.env.SPF_TEST_ROOT;
   const folder = path.join(root, 'jobs');
   assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, folder);
   const uri = vscode.Uri.file(path.join(folder, 'smoke.spf'));
-  const rc4 = 'NOP\nMOVJ P1 VJ=20 ACC=50 CNT=0\nEND';
+  const rc4 = 'NOP\nMOVJ P1 VJ=20 ACC=50 CNT=0\nGOTO L10\nL10\nEND';
   const rc5 = 'NOP\nMOVJ P[1] V = 20 ACC = 50 FINE\nGOTO "ready"\nLABEL "ready"\nEND';
   fs.writeFileSync(uri.fsPath, rc4);
   const doc = await vscode.workspace.openTextDocument(uri);
@@ -18,56 +68,68 @@ exports.run = async function run() {
   const config = vscode.workspace.getConfiguration('siasunSpf', uri);
   assert.equal(config.get('dialect'), 'rc5');
 
-  async function expectDiagnostics(expected) {
-    const deadline = Date.now() + 10000;
-    do {
-      const problems = vscode.languages.getDiagnostics(uri);
-      if ((problems.length > 0) === expected) return;
-      await delay(50);
-    } while (Date.now() < deadline);
-    assert.fail(`Expected diagnostics=${expected}, got ${JSON.stringify(vscode.languages.getDiagnostics(uri))}`);
-  }
-
-  async function replace(text) {
-    const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
-    assert.ok(await editor.edit(edit => edit.replace(range, text)));
-    await expectDiagnostics(false);
-  }
-
-  const execute = vscode.commands.executeCommand;
-  async function checkCompletion(pattern) {
-    const result = await execute('vscode.executeCompletionItemProvider', uri, new vscode.Position(1, 3));
-    const item = result.items.find(i => (i.label.label ?? i.label) === 'MOVJ');
-    assert.ok(item, 'MOVJ completion is missing');
-    assert.match(item.insertText.value, pattern);
-  }
-
   // Each clean result must follow a positive diagnostic, even with debounced checks.
-  await expectDiagnostics(true);
-  await replace(rc5);
-  await checkCompletion(/P\[1\]/);
-  const hovers = await execute('vscode.executeHoverProvider', uri, new vscode.Position(1, 2));
-  assert.match(hovers.flatMap(hover => hover.contents.map(c => c.value ?? c)).join(' '), /joint/i);
-  const targets = await execute('vscode.executeDefinitionProvider', uri, new vscode.Position(2, 7));
-  assert.ok(targets.some(t => (t.range ?? t.targetRange).start.line === 3));
+  const errors = await expectDiagnostics(doc, 'RC5');
+  assert.equal(errors[0].severity, vscode.DiagnosticSeverity.Error);
+  await replace(editor, rc5);
+  await expectDiagnostics(doc);
+  await checkProviders(uri, /P\[1\]/, '"ready"');
+  await replace(editor, 'NOP\nGOTO "missing"\nEND');
+  const warnings = await expectDiagnostics(doc, 'RC5');
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].severity, vscode.DiagnosticSeverity.Warning);
+  assert.equal(doc.getText(warnings[0].range), '"missing"');
 
-  const outline = await execute('vscode.executeDocumentSymbolProvider', uri);
-  assert.ok(outline.some(symbol => symbol.name.includes('ready')));
+  const options = { tabSize: 2, insertSpaces: true };
+  await replace(editor, 'NOP\nI[1]=0\nIF I[1] == 0\nI[1]=I[1]+1\nENDIF\nEND');
+  await expectDiagnostics(doc);
+  await applyFormat(doc, options, doc.lineAt(3).range);
+  const partial = 'NOP\nI[1]=0\nIF I[1] == 0\n  I[1] = I[1] + 1\nENDIF\nEND';
+  assert.equal(text(doc), partial);
+  await applyFormat(doc, options);
+  assert.equal(text(doc), partial.replace('I[1]=0', 'I[1] = 0'));
+  const again = await execute('vscode.executeFormatDocumentProvider', uri, options);
+  assert.ok(!again?.length, 'Formatting a second time should produce no edits');
 
-  await config.update('dialect', 'rc4', vscode.ConfigurationTarget.Workspace);
-  await expectDiagnostics(true);
-  assert.equal(doc.getText().replaceAll('\r\n', '\n'), rc5);
-  await config.update('diagnostics', false, vscode.ConfigurationTarget.Workspace);
-  await expectDiagnostics(false);
-  await config.update('diagnostics', true, vscode.ConfigurationTarget.Workspace);
-  await expectDiagnostics(true);
-  await replace(rc4);
-  await checkCompletion(/VJ=/);
+  // This workspace and profile are temporary. Exercise the actual save participant.
+  await replace(editor, 'NOP\nI[1]=1\nEND');
+  assert.ok(await doc.save());
+  assert.equal(text(doc), 'NOP\nI[1]=1\nEND');
+  const settings = vscode.workspace.getConfiguration('editor', doc);
+  await settings.update('defaultFormatter', 'robot-tools.siasun-spf', target, true);
+  await settings.update('formatOnSave', true, target, true);
+  await replace(editor, 'NOP\nI[1]=2\nEND');
+  assert.ok(await doc.save());
+  assert.equal(fs.readFileSync(uri.fsPath, 'utf8').replaceAll('\r\n', '\n'), 'NOP\nI[1] = 2\nEND');
+
+  await replace(editor, rc5);
+  await config.update('dialect', 'rc4', target);
+  await expectDiagnostics(doc, 'RC4');
+  assert.equal(text(doc), rc5);
+  await config.update('diagnostics', false, target);
+  await expectDiagnostics(doc);
+  await config.update('diagnostics', true, target);
+  await expectDiagnostics(doc, 'RC4');
+  await replace(editor, rc4);
+  await expectDiagnostics(doc);
+  await checkProviders(uri, /VJ=/, 'L10');
 
   await execute('siasunSpf.newProgram');
-  const created = vscode.window.activeTextEditor.document;
+  const untitled = vscode.window.activeTextEditor;
+  const created = untitled.document;
   assert.ok(created.isUntitled);
   assert.equal(created.languageId, 'siasun-spf');
   assert.match(created.getText().trim(), /^NOP\r?\n[\s\S]*\nEND$/);
+  // The starter retains its per-file RC4 override when the workspace changes.
+  await config.update('dialect', 'rc5', target);
+  await expectDiagnostics(doc, 'RC5');
+  await replace(untitled, rc5);
+  await expectDiagnostics(created, 'RC4');
+  await replace(untitled, rc4);
+  await expectDiagnostics(created);
+  await checkProviders(created.uri, /VJ=/, 'L10');
+  await replace(untitled, 'NOP\nIF THEN I1=1\nADD I1 2\nENDIF\nEND');
+  await applyFormat(created, { tabSize: 4, insertSpaces: false });
+  assert.equal(text(created), 'NOP\nIF THEN I1=1\n\tADD I1 2\nENDIF\nEND');
   fs.writeFileSync(path.join(root, 'passed'), '');
 };

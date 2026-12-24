@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { Language, Parser, Query } from 'web-tree-sitter';
 import { Dialect } from './catalog';
+import { formatInstructions, FormatOptions } from './formatter';
 
 // web-tree-sitter (string input) and VS Code both use UTF-16 offsets.
 export interface Span { start: number; end: number }
@@ -73,6 +74,28 @@ function checkLabels(result: Analysis) {
   }
 }
 
+const maxLength = 1_000_000;
+
+// Diagnostics and formatting must operate on exactly the same part of the job.
+function body(text: string, result: Analysis): Span | undefined {
+  if (text.length > maxLength) {
+    result.issues.push({ start: 0, end: 1, kind: 'limit', message: 'Local analysis skipped above one million characters.' });
+    return;
+  }
+  if (!text.trim()) return;
+  const section = instructions(text, result);
+  if (result.issues.length) return;
+  // Scan once. Backtracking over long runs of internal blank lines can
+  // otherwise block the extension host before parsing even starts.
+  let { start, end } = section;
+  while (end > start && (text[end - 1] === '\r' || text[end - 1] === '\n')) end--;
+  if (!text.slice(start, end).trim()) {
+    result.issues.push({ start, end: start, kind: 'syntax', message: 'The instruction section is empty.' });
+    return;
+  }
+  return { start, end };
+}
+
 export async function createAnalyzer() {
   await Parser.init();
   const parser = new Parser();
@@ -86,32 +109,24 @@ export async function createAnalyzer() {
     rc5: await load('rc5', '(labelExp (STRING) @definition) (gotoExp (STRING) @jump)'),
   };
 
-  function analyze(text: string, dialect: Dialect): Analysis {
-    const result: Analysis = { issues: [], labels: [], ignored: [] };
-    function skipped(message: string) {
-      result.issues.push({ start: 0, end: 1, kind: 'limit', message });
-      return result;
-    }
-    if (text.length > 1_000_000) return skipped('Local analysis skipped above one million characters.');
-    if (!text.trim()) return result;
-    const { start, end } = instructions(text, result);
-    if (result.issues.length) return result;
-    // Scan once. Backtracking over long runs of internal blank lines can
-    // otherwise block the extension host before parsing even starts.
-    let stop = end;
-    while (stop > start && (text[stop - 1] === '\r' || text[stop - 1] === '\n')) stop--;
-    const source = text.slice(start, stop);
-    if (!source.trim()) {
-      result.issues.push({ start, end: start, kind: 'syntax', message: 'The instruction section is empty.' });
-      return result;
-    }
-    const { language, query } = grammars[dialect];
-    parser.setLanguage(language);
+  function parse(source: string, dialect: Dialect) {
+    parser.setLanguage(grammars[dialect].language);
     const deadline = Date.now() + 150;
     const tree = parser.parse(source, null, { progressCallback: () => Date.now() > deadline });
+    if (!tree) parser.reset();
+    return tree;
+  }
+
+  function analyze(text: string, dialect: Dialect): Analysis {
+    const result: Analysis = { issues: [], labels: [], ignored: [] };
+    const section = body(text, result);
+    if (!section) return result;
+    const { start, end } = section;
+    const { query } = grammars[dialect];
+    const tree = parse(text.slice(start, end), dialect);
     if (!tree) {
-      parser.reset();
-      return skipped('Local parsing timed out. Try a smaller program.');
+      result.issues.push({ start: 0, end: 1, kind: 'limit', message: 'Local parsing timed out. Try a smaller program.' });
+      return result;
     }
     try {
       let lastErrorEnd = -1;
@@ -144,6 +159,11 @@ export async function createAnalyzer() {
   }
   return {
     analyze,
+    format(text: string, dialect: Dialect, options: FormatOptions, range?: Span) {
+      const section = body(text, { issues: [], labels: [], ignored: [] });
+      if (!section) return [];
+      return formatInstructions(text, section, dialect, options, range ?? section, source => parse(source, dialect), maxLength);
+    },
     dispose() {
       for (const grammar of Object.values(grammars)) grammar.query.delete();
       parser.delete();

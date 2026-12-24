@@ -5,10 +5,8 @@ This guide walks through a public release of `siasun-spf` on the
 Build one VSIX file, test it in an isolated VS Code window, then upload that
 same file. **Only step 6 submits a release.**
 
-> The checkout uses the placeholder publisher `spf-tools-local`
-> and the license value `UNLICENSED`. Resolve both in steps 2 and 3 before
-> distributing a build. An existing `siasun-spf-0.1.0.vsix` may still contain
-> those local settings.
+> The current build uses publisher `robot-tools` and includes `LICENSE.txt`.
+> Confirm the publisher and license in steps 2 and 3 before distribution.
 
 ## 1. Set up the release terminal
 
@@ -28,7 +26,7 @@ npm ci
 npx --no-install vsce --version
 ```
 
-The project pins `@vscode/vsce` to 4.1.1. The RC4 and RC5 parsers are already
+The lockfile pins `@vscode/vsce`. The RC4 and RC5 parsers are already
 in [parsers](../parsers). The tests need no robot, backend server or API key.
 
 ## 2. Choose the Marketplace publisher
@@ -50,23 +48,22 @@ See Microsoft's [publisher setup](https://code.visualstudio.com/api/working-with
 
 ## 3. Prepare the public files
 
-1. In [package.json](../package.json), replace `spf-tools-local` in
-   `publisher` with the ID from step 2. Keep `name` as `siasun-spf` if
+1. In [package.json](../package.json), check that `publisher` matches the ID
+   from step 2. If the ID changes, update the formatter ID in the README
+   and editor tests. Keep `name` as `siasun-spf` if
    available. Keep `private: true` to prevent accidental npm publication.
    Marketplace publication uses `vsce`.
-2. Obtain the distribution terms approved for this extension. Save them as
-   `LICENSE.txt` next to `package.json`, set `"license": "SEE LICENSE IN LICENSE.txt"`
-   in the manifest and add the line `!LICENSE.txt` to
-   [.vscodeignore](../.vscodeignore). Keep both existing third-party license
-   entries for the parsers and `web-tree-sitter`.
+2. Verify that `LICENSE.txt` contains the approved distribution terms and
+   the manifest refers to it. Keep the extension, parser and runtime dependency
+   licenses in the [.vscodeignore](../.vscodeignore) allowlist.
 3. Check the [listing README](../README.md), [PNG icon](../media/icon.png),
    description and [changelog](../CHANGELOG.md). Update the install instructions
    to show the public ID. Explain that the backend is optional and what data
    it receives. Use public HTTPS links for support and images. Add a
    `repository` URL if the source is public.
-4. Choose the version. For a first release, keep `0.1.0` if unused. For an
-   update, choose a higher version and add a matching changelog entry.
-   For example, to move from `0.1.0` to `0.1.1`, run the following **once**.
+4. Check that the manifest version is unused and higher than any existing
+   release. Add a matching changelog entry. For a patch release, run the
+   following **once** if the version still needs to be incremented.
 
    ```sh
    npm version patch --no-git-tag-version
@@ -80,7 +77,7 @@ npm pkg get publisher name displayName version license
 git status --short -- .
 ```
 
-Review the changes, including the new license file. The [extension manifest
+Review the changes, including the license. The [extension manifest
 reference](https://code.visualstudio.com/api/references/extension-manifest)
 explains how these fields appear in the listing.
 
@@ -129,6 +126,7 @@ warning. Check the archive itself before uploading.
 | Identity | `extension/package.json` has the intended publisher, name, version and license. |
 | Listing | `extension/readme.md`, `extension/changelog.md` and `extension/media/icon.png` are present. |
 | Offline editing | Under `extension/`, find `out/extension.js`, `syntaxes/spf.tmLanguage.json`, `language-configuration.json`, `parsers/rc4.wasm` and `parsers/rc5.wasm`. |
+| Language server | Check for `out/server.js`, `out/service.js`, `out/formatter.js` and the client and server runtime dependencies in `node_modules/`. |
 | Parser runtime | `extension/node_modules/web-tree-sitter/` contains `tree-sitter.cjs`, `tree-sitter.wasm` and `package.json`. |
 | Licenses | Under `extension/`, find `LICENSE.txt`, `parsers/LICENSE` and `node_modules/web-tree-sitter/LICENSE`. |
 | Private material | No credentials, `.env` files, private job files, internal docs or test fixtures appear. |

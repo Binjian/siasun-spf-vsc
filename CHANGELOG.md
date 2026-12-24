@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Bundle a local language server for RC4 and RC5 linting, completion, hover help, definitions and document symbols.
+- Add **Format Document** and **Format Selection** with dialect-aware indentation and spacing. Use VS Code's `editor.formatOnSave` setting to opt into formatting on save.
+
 ## 0.1.0
 
 - Add offline RC4 and RC5 syntax checks, instruction completions, hovers and jump navigation for SIASUN SPF.
