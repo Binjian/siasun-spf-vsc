@@ -14,6 +14,17 @@ export function endpoint(input: string): string {
   return url.href.replace(/\/+$/, '');
 }
 
+export function isPublic(baseUrl: string) {
+  return endpoint(baseUrl).endsWith('/vscode/v1');
+}
+
+export interface Account {
+  userId: string;
+  expiresAt: string;
+  capabilities: string[];
+  limits: { per_minute: number; per_day: number; concurrent: number };
+}
+
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error('The backend returned an incomplete or invalid response.');
 }
@@ -27,11 +38,11 @@ function parseObject(text: string): Record<string, unknown> {
 
 // Read to EOF before displaying anything. A stream can replace or invalidate an
 // earlier draft, and the final error event can still be followed by [DONE].
-async function post(url: string, key: string, body: object, signal: AbortSignal, accept = 'application/json') {
+async function request(url: string, key: string, body: object | undefined, signal: AbortSignal, accept = 'application/json') {
   let response: Response;
   try {
     response = await fetch(url, {
-      method: 'POST', signal, redirect: 'error', body: JSON.stringify(body),
+      method: body === undefined ? 'GET' : 'POST', signal, redirect: 'error', body: JSON.stringify(body),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: accept },
     });
   } catch {
@@ -64,8 +75,21 @@ async function post(url: string, key: string, body: object, signal: AbortSignal,
   throw new Error('The backend response exceeded 4 MiB.');
 }
 
+export async function getAccount(baseUrl: string, key: string, signal: AbortSignal): Promise<Account> {
+  const base = endpoint(baseUrl);
+  if (!isPublic(base)) throw new Error('Account access requires a backend URL ending in /vscode/v1.');
+  const account = parseObject(await request(base + '/me', key, undefined, signal));
+  const { user_id, expires_at, capabilities, limits } = account;
+  check(typeof user_id === 'string' && user_id.trim() && typeof expires_at === 'string' && Number.isFinite(Date.parse(expires_at)));
+  check(Array.isArray(capabilities) && capabilities.every(name => typeof name === 'string'));
+  check(limits && typeof limits === 'object' && 'per_minute' in limits && 'per_day' in limits && 'concurrent' in limits);
+  const { per_minute, per_day, concurrent } = limits;
+  check(typeof per_minute === 'number' && typeof per_day === 'number' && typeof concurrent === 'number');
+  return { userId: user_id, expiresAt: expires_at, capabilities, limits: { per_minute, per_day, concurrent } };
+}
+
 export async function ask(baseUrl: string, key: string, dialect: Dialect, question: string, signal: AbortSignal): Promise<string> {
-  const reply = parseObject(await post(`${endpoint(baseUrl)}/iqav1`, key, { question, dialect, think: false }, signal));
+  const reply = parseObject(await request(`${endpoint(baseUrl)}/iqav1`, key, { question, dialect, think: false }, signal));
   check(reply.status === undefined || reply.status === 'Complete');
   check(typeof reply.answer === 'string' && reply.answer.trim());
   return reply.answer;
@@ -108,10 +132,10 @@ function warningsFrom(report: Record<string, unknown>): string[] {
 
 export async function draft(baseUrl: string, key: string, dialect: Dialect, prompt: string, signal: AbortSignal) {
   const base = endpoint(baseUrl);
-  const { session_id } = parseObject(await post(`${base}/coding/sessions`, key, { user_id: randomUUID() }, signal));
+  const { session_id } = parseObject(await request(`${base}/coding/sessions`, key, isPublic(base) ? {} : { user_id: randomUUID() }, signal));
   check(typeof session_id === 'string' && /^[\w-]+$/.test(session_id));
   const url = `${base}/coding_generic/sessions/${session_id}/stream`;
-  const wire = await post(url, key, { prompt, dialect, think: false }, signal, 'text/event-stream');
+  const wire = await request(url, key, { prompt, dialect, think: false }, signal, 'text/event-stream');
   let started = false;
   let done = false;
   let valid = false;

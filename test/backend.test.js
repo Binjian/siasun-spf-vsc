@@ -149,3 +149,28 @@ test('cancellation during a draft rejects any partially received program', async
   });
   assert.equal(mock.mock.calls[1].arguments[1].signal.aborted, true);
 });
+
+test('public accounts use only /me and public draft ownership comes from the token', async t => {
+  const { getAccount, isPublic } = require('../out/backend');
+  const api = base + '/vscode/v1';
+  const limits = { per_minute: 10, per_day: 100, concurrent: 2 };
+  const expires = '2030-01-01T00:00:00Z';
+  const replies = [
+    Response.json({ user_id: 'u', capabilities: ['ask'], expires_at: expires, limits, secret: 'hidden' }),
+    session(), stream(turn + text + valid + done), new Response('hidden', { status: 401 }),
+  ];
+  const mock = t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  assert.equal(isPublic(base), false);
+  assert.equal(isPublic(api + '/'), true);
+  await assert.rejects(getAccount(base, 'test-token', signal), /vscode/);
+  assert.deepEqual(await getAccount(api, 'test-token', signal), {
+    userId: 'u', expiresAt: expires, capabilities: ['ask'], limits,
+  });
+  await draft(api, 'test-token', 'rc5', 'Count', signal);
+  await assert.rejects(getAccount(api, 'test-token', signal), /rejected/);
+  const calls = mock.mock.calls.map(call => call.arguments);
+  assert.deepEqual(calls.map(([url]) => url), ['/me', '/coding/sessions', '/coding_generic/sessions/job-1/stream', '/me'].map(path => api + path));
+  assert.equal(calls[0][1].method, 'GET');
+  assert.equal(calls[0][1].body, undefined);
+  assert.deepEqual(JSON.parse(calls[1][1].body), {});
+});
