@@ -5,6 +5,7 @@
 !CHANGELOG.md
 !language-configuration.json
 !media/icon.png
+!media/sidebar.*
 !syntaxes/*.json
 !out/*.js
 !parsers/*.wasm

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src 'nonce-{{nonce}}';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPF Assistant</title>
+  <link rel="stylesheet" href="{{css}}">
+  <script defer nonce="{{nonce}}" src="{{js}}"></script>
+</head>
+<body>
+  <header>
+    <details id="service" open>
+      <summary id="account">Connection</summary>
+      <div id="endpoint" class="muted"></div>
+      <div id="details"></div>
+      <div id="controls">
+        <div class="row">
+          <button id="settings">Backend URL</button>
+          <button id="setApiKey">Set token</button>
+          <button id="clearApiKey">Clear token</button>
+        </div>
+        <div class="row">
+          <button id="connect" class="primary">Connect</button>
+          <button id="ask">Ask once</button>
+          <button id="draft">Draft once</button>
+        </div>
+      </div>
+    </details>
+    <nav id="tools" hidden>
+      <div class="row">
+        <select id="mode" aria-label="Assistant mode"></select>
+        <select id="dialect" aria-label="Controller dialect">
+          <option value="rc5">RC5</option>
+          <option value="rc4">RC4</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="new">+ New</button>
+        <button id="history">History</button>
+        <button id="closeHistory" hidden>Back</button>
+      </div>
+    </nav>
+  </header>
+  <main id="content" tabindex="0" aria-label="Conversation">
+    <section id="intro">
+      <h2>SPF Assistant</h2>
+      <p id="welcome"></p>
+      <p class="muted">Local diagnostics, formatting and completions work offline.</p>
+    </section>
+    <section id="saved" hidden>
+      <h2>Saved conversations</h2>
+      <div id="sessions"></div>
+      <button id="more" hidden>Load more</button>
+    </section>
+    <section id="conversation" hidden>
+      <h2 id="title"></h2>
+      <div id="turns"></div>
+      <article id="preview" hidden>
+        <h3>In progress · Unverified</h3>
+        <div id="progress" class="message"></div>
+      </article>
+    </section>
+  </main>
+  <footer>
+    <div id="error" role="alert" hidden></div>
+    <div class="row">
+      <div id="status" role="status"></div>
+      <button id="stop" hidden>Stop</button>
+    </div>
+    <form id="compose" hidden>
+      <textarea rows="3" id="prompt" maxlength="32000" aria-label="Prompt" placeholder="Ask about SIASUN SPF…"></textarea>
+      <div class="row">
+        <small class="muted">Review before sharing</small>
+        <button class="primary" id="send" type="submit" title="Ctrl+Enter or ⌘+Enter">Send</button>
+      </div>
+    </form>
+  </footer>
+</body>
+</html>

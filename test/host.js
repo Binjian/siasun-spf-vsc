@@ -131,5 +131,8 @@ exports.run = async function run() {
   await replace(untitled, 'NOP\nIF THEN I1=1\nADD I1 2\nENDIF\nEND');
   await applyFormat(created, { tabSize: 4, insertSpaces: false });
   assert.equal(text(created), 'NOP\nIF THEN I1=1\n\tADD I1 2\nENDIF\nEND');
+  assert.equal(config.get('backendUrl'), '');
+  await execute('siasunSpf.openAssistant');
+  assert.equal(text(created), 'NOP\nIF THEN I1=1\n\tADD I1 2\nENDIF\nEND');
   fs.writeFileSync(path.join(root, 'passed'), '');
 };

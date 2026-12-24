@@ -1,0 +1,186 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const { Sidebar, registerSidebar } = require('../out/sidebar');
+const { WorkspaceClient } = require('../out/workspaces');
+
+function conversation(t) {
+  const account = {
+    user_id: 'operator', expires_at: '2031-01-01T12:00:00Z',
+    capabilities: ['knowledge_base', 'coding', 'program_rag', 'coding_analysis'],
+    limits: { per_minute: 10, per_day: 100, concurrent: 2 },
+  };
+  const state = {
+    url: 'https://example.invalid/vscode/v1', account, calls: [], messages: [], dialogs: [],
+    source: { dialect: 'rc4', selection: 'SET I1 42' },
+    choice: 'Send Prompt Only', token: 'secret-fixture',
+    send: (action, options) => state.panel.receive({ action, ...options }),
+    view: () => state.messages.at(-1),
+    async connect() { await state.send('ready'); await state.send('connect'); },
+  };
+  const vscode = {
+    env: { language: 'en' },
+    workspace: {
+      isTrusted: true,
+      getConfiguration: () => ({ get: () => state.url }),
+    },
+    window: {
+      showWarningMessage: (message, options, ...choices) => {
+        state.dialogs.push({ message, options, choices });
+        return state.choice;
+      },
+    },
+    commands: { executeCommand: (...args) => state.calls.push(args) },
+  };
+  state.vscode = vscode;
+  const secrets = { get: id => {
+    state.calls.push(['secret', id]);
+    return state.token;
+  } };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    state.calls.push(['account', url]);
+    assert.equal(options.headers.Authorization, 'Bearer ' + state.token);
+    return Response.json(account);
+  });
+  state.turn = {
+    id: 'turn-1', prompt: 'Question', dialect: 'rc4', status: 'Complete',
+    text: 'Answer', sources: ['manual'], programs: [],
+  };
+  const methods = {
+    create: (_mode, title) => ({ id: 'session-1', title }),
+    stream: (_mode, _id, _input, update) => { update('In progress'); return state.turn; },
+    history: (_mode, cursor) => ({
+      sessions: [{ id: cursor ? 'session-2' : 'session-1', title: cursor ? 'Next' : 'First' }],
+      nextCursor: cursor ? undefined : 'opaque-cursor',
+    }),
+    read: () => [state.turn],
+    remove: () => {},
+    categories: () => ({ NA: 'No category', welding: 'Welding' }),
+  };
+  state.methods = methods;
+  for (const name of Object.keys(methods)) {
+    t.mock.method(WorkspaceClient.prototype, name, function (...args) {
+      state.calls.push([name, ...args]);
+      return methods[name](...args);
+    });
+  }
+  state.panel = new Sidebar(vscode, secrets, () => state.source, data => state.messages.push(data));
+  return state;
+}
+
+test('the bundled webview permits only a nonce script and local styles, never server HTML', () => {
+  const noop = () => ({ dispose() {} });
+  const webview = {
+    asWebviewUri: name => name, cspSource: 'https://*.vscode-cdn.net', onDidReceiveMessage: noop,
+  };
+  const extensionUri = path.join(__dirname, '..');
+  registerSidebar({
+    commands: { registerCommand: noop }, Uri: { joinPath: path.join },
+    workspace: { onDidGrantWorkspaceTrust: noop, onDidChangeConfiguration: noop },
+    window: {
+      registerWebviewViewProvider(id, provider) {
+        assert.equal(id, 'siasunSpf.assistant');
+        provider.resolveWebviewView({ webview, onDidDispose: noop });
+      },
+    },
+  }, {
+    extensionUri, subscriptions: [], asAbsolutePath: name => path.join(extensionUri, name),
+    secrets: { onDidChange: noop },
+  }, () => ({ dialect: 'rc5' }));
+  assert.deepEqual(webview.options.localResourceRoots, [path.join(extensionUri, 'media')]);
+  const { html } = webview;
+  const nonce = html.match(/script-src 'nonce-([^']+)'/)[1];
+  assert.ok(html.includes('nonce="' + nonce + '"'));
+  assert.match(html, /default-src 'none'/);
+  assert.doesNotMatch(html, /\{\{|unsafe-inline|connect-src/);
+  const js = fs.readFileSync(path.join(extensionUri, 'media/sidebar.js'), 'utf8');
+  assert.doesNotMatch(js, /innerHTML|eval\(|fetch\(|localStorage|XMLHttpRequest/);
+});
+
+test('no network until connected, no legacy or restricted sessions, no webview access to credentials', async t => {
+  const app = conversation(t);
+  await app.send('ready');
+  await app.send('history');
+  await app.send('arbitrary.command');
+  assert.deepEqual(app.calls, []);
+  app.vscode.workspace.isTrusted = false;
+  app.panel.reset();
+  await app.send('connect');
+  await app.send('setApiKey');
+  assert.deepEqual(app.calls, []);
+  app.vscode.workspace.isTrusted = true;
+  const personal = app.url;
+  app.url = 'https://example.invalid/legacy';
+  app.panel.reset();
+  await app.send('connect');
+  assert.deepEqual(app.calls, []);
+  await app.send('ask');
+  assert.deepEqual(app.calls.pop(), ['siasunSpf.ask']);
+  app.url = personal;
+  app.panel.reset();
+  await app.send('connect');
+  assert.equal(app.view().account.userId, 'operator');
+  assert.equal(app.view().account.limits.per_day, 100);
+  assert.equal(app.view().dialect, 'rc4');
+  assert.ok(!JSON.stringify(app.messages).includes(app.token));
+  app.panel.secretChanged('siasunSpf.apiKey:' + personal);
+  assert.equal(app.view().account, undefined);
+  app.token = undefined;
+  await app.send('connect');
+  assert.match(app.view().error, /Set a personal/);
+});
+
+test('send requires consent and streams into host-owned conversations, history and deletion', async t => {
+  const app = conversation(t);
+  await app.connect();
+  const input = { prompt: 'Question', dialect: 'rc4', session: 'attacker', selection: 'injected' };
+  app.choice = undefined;
+  await app.send('send', input);
+  assert.ok(!app.calls.some(([name]) => name === 'create'));
+  app.choice = 'Include Selection';
+  await app.send('send', input);
+  assert.equal(app.dialogs.at(-1).options.modal, true);
+  assert.ok(app.dialogs.at(-1).message.includes(app.url));
+  const stream = app.calls.at(-1);
+  assert.equal(stream[0], 'stream');
+  assert.equal(stream[2], 'session-1');
+  assert.equal(stream[3].prompt, 'Question\n\nSelected SPF source:\nSET I1 42');
+  assert.equal(app.messages.at(-2).text, 'In progress');
+  assert.deepEqual(app.view().turns[0].sources, ['manual']);
+  await app.send('new');
+  assert.equal(app.view().turns.length, 0);
+  await app.send('history');
+  await app.send('more');
+  assert.deepEqual(app.view().sessions, ['First', 'Next']);
+  assert.deepEqual(app.calls.at(-1), ['history', 'general', 'opaque-cursor']);
+  await app.send('load', { index: 1, id: 'unsafe' });
+  assert.deepEqual(app.calls.at(-1), ['read', 'general', 'session-2']);
+  await app.send('send', input);
+  assert.equal(app.calls.at(-1)[2], 'session-2');
+  await app.send('history');
+  await app.send('delete', { index: 0 });
+  assert.ok(!app.calls.some(([name]) => name === 'remove'));
+  app.choice = 'Delete';
+  await app.send('delete', { index: 0 });
+  assert.deepEqual(app.calls.at(-1), ['remove', 'general', 'session-1']);
+  assert.ok(!JSON.stringify(app.messages).includes('opaque-cursor'));
+});
+
+test('cancellation and changes of account discard late data', async t => {
+  const app = conversation(t);
+  await app.connect();
+  for (const action of ['stop', 'rotate']) {
+    app.methods.stream = (_mode, _session, _input, update) => {
+      if (action === 'stop') app.send('stop');
+      else app.panel.secretChanged('siasunSpf.apiKey:' + app.url);
+      update('Late data');
+      return app.turn;
+    };
+    await app.send('send', { prompt: 'Question', dialect: 'rc4' });
+    assert.equal(app.view().turns.length, 0);
+    assert.ok(!JSON.stringify(app.messages).includes('Late data'));
+    if (action === 'stop') assert.match(app.view().error, /cancelled/);
+    else assert.equal(app.view().account, undefined);
+  }
+});

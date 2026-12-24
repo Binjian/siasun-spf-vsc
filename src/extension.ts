@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { DidChangeConfigurationNotification, LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import { registerAssistant } from './assistant';
 import { catalog, Dialect } from './catalog';
+import { registerSidebar } from './sidebar';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -97,10 +98,15 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
   );
 
-  registerAssistant(vscode, context, () => {
+  function activeSource() {
     const editor = current();
-    return { dialect: dialect(editor?.document), selection: editor?.document.getText(editor.selection) ?? '' };
-  }, openProgram);
+    return {
+      dialect: dialect(editor?.document), selection: editor?.document.getText(editor.selection) ?? '',
+      document: editor?.document,
+    };
+  }
+  registerAssistant(vscode, context, activeSource, openProgram);
+  registerSidebar(vscode, context, activeSource);
   updateStatus();
   await client.start();
 }

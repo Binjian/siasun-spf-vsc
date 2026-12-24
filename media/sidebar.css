@@ -1,0 +1,80 @@
+:root {
+  --border: var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border));
+  --dim: var(--vscode-descriptionForeground);
+  --accent: var(--vscode-textLink-foreground);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  color: var(--vscode-sideBar-foreground);
+  background: var(--vscode-sideBar-background);
+}
+header, main, footer { padding: 10px 12px; overflow-y: auto; }
+header, footer { flex: none; max-height: 45%; }
+header { border-bottom: 1px solid var(--border); }
+footer { border-top: 1px solid var(--border); }
+main { flex: 1; }
+section { max-width: 68ch; margin: 0 auto; }
+h2 { font-size: 1.07em; margin: 4px 0 10px; }
+h3 { color: var(--accent); font-size: .95em; margin: 8px 0 4px; }
+summary { cursor: pointer; font-weight: 600; }
+summary:hover { color: var(--accent); }
+button, textarea, select {
+  font: inherit;
+  color: var(--vscode-input-foreground);
+  border-radius: 3px;
+  padding: 4px 7px;
+  min-width: 0;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+button {
+  cursor: pointer;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+button.primary:hover { background: var(--vscode-button-hoverBackground); }
+select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); }
+textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  min-height: 3em;
+  max-height: 28vh;
+  padding: 7px;
+  background: var(--vscode-input-background);
+  border-color: var(--vscode-input-border, var(--border));
+}
+:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.row:not(:empty), #endpoint, #details:not(:empty), article details { margin-top: 8px; }
+#controls button, #mode, #status, small { flex: 1 auto; }
+#dialect { flex: 0 0 auto; }
+#endpoint { font-family: var(--vscode-editor-font-family); }
+#details, .muted { color: var(--dim); }
+#sessions button:first-child { flex: 1 1 55%; text-align: left; }
+#more { margin-top: 12px; }
+#intro { padding-top: 8px; }
+#error { color: var(--vscode-errorForeground); }
+article { border-bottom: 1px solid var(--border); padding: 6px 0 14px; }
+article:last-child { border: 0; }
+.message { white-space: pre-wrap; }
+.question {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+  background: var(--vscode-textBlockQuote-background);
+}
+ul { padding-left: 1.4em; }
+#status { color: var(--dim); }
+footer:has(#compose[hidden]):has(#stop[hidden]):has(#error[hidden]) { display: none; }
+footer > .row { margin: 0 0 8px; }
+footer > .row:has(#stop[hidden]) { display: none; }

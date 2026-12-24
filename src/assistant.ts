@@ -13,6 +13,28 @@ export function secretId(url: string) {
   return 'siasunSpf.apiKey:' + url;
 }
 
+export const retention = 'The backend stores requests and may use an external model.';
+
+export async function confirmPrompt(
+  window: typeof VSCode.window, url: string, dialect: Dialect, prompt: string, selection: string,
+) {
+  const only = 'Send Prompt Only';
+  const include = 'Include Selection';
+  const combined = prompt + '\n\nSelected SPF source:\n' + selection;
+  const canInclude = selection.length > 0 && combined.length <= maxInput;
+  const detail = [
+    retention,
+    selection && (canInclude
+      ? 'Include Selection also sends the selected ' + selection.length + ' characters.'
+      : 'Selection excluded because the combined text exceeds 32,000 characters.'),
+    'Prompt\n' + prompt,
+  ].filter(Boolean).join('\n\n');
+  const choice = await window.showWarningMessage('Send ' + dialect.toUpperCase() + ' request to ' + url + '?',
+    { modal: true, detail }, only, ...(canInclude ? [include] : []));
+  if (choice === only) return prompt;
+  if (canInclude && choice === include) return combined;
+}
+
 export function registerAssistant(
   vscode: typeof VSCode,
   context: VSCode.ExtensionContext,
@@ -118,20 +140,8 @@ export function registerAssistant(
         validateInput: value => !value.trim() || value.length > maxInput ? 'Enter 1–32,000 characters.' : undefined,
       });
       if (!prompt?.trim()) return;
-      const only = 'Send Prompt Only';
-      const include = 'Include Selection';
-      const canInclude = selection.length > 0 && prompt.length + selection.length <= maxInput;
-      const detail = [
-        'The backend stores requests and may use an external model.',
-        selection && (canInclude
-          ? 'Include Selection also sends the selected ' + selection.length + ' characters.'
-          : 'Selection excluded because the combined text exceeds 32,000 characters.'),
-        'Prompt\n' + prompt,
-      ].filter(Boolean).join('\n\n');
-      const choice = await window.showWarningMessage('Send ' + dialect.toUpperCase() + ' request to ' + url + '?',
-        { modal: true, detail }, only, ...(canInclude ? [include] : []));
-      if (!choice) return;
-      const input = choice === include ? prompt + '\n\nSelected SPF source:\n' + selection : prompt;
+      const input = await confirmPrompt(window, url, dialect, prompt, selection);
+      if (!input) return;
       const key = await context.secrets.get(secret) || await setKey(url, secret);
       if (!key) return;
 

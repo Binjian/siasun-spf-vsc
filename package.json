@@ -62,6 +62,24 @@
     "virtualWorkspaces": true
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "siasunSpf",
+          "title": "SPF Assistant",
+          "icon": "media/sidebar.svg"
+        }
+      ]
+    },
+    "views": {
+      "siasunSpf": [
+        {
+          "type": "webview",
+          "id": "siasunSpf.assistant",
+          "name": "SPF Assistant"
+        }
+      ]
+    },
     "languages": [
       {
         "id": "siasun-spf",
@@ -85,6 +103,11 @@
       }
     ],
     "commands": [
+      {
+        "command": "siasunSpf.openAssistant",
+        "title": "Open AI Assistant",
+        "category": "SIASUN SPF"
+      },
       {
         "command": "siasunSpf.newProgram",
         "title": "New Program",
