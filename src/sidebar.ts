@@ -340,8 +340,9 @@ export function registerReviews(vscode: typeof VSCode, context: VSCode.Extension
   );
   return async (source, annotated) => {
     const root = scheme + ':/' + randomUUID();
-    const left = vscode.Uri.parse(root + '/Submitted.txt');
-    const right = vscode.Uri.parse(root + '/Annotated.txt');
+    // Leave review snapshots extensionless so partial selections don't trigger SPF diagnostics.
+    const left = vscode.Uri.parse(root + '/Submitted');
+    const right = vscode.Uri.parse(root + '/Annotated');
     snapshots.set(left.toString(), source);
     snapshots.set(right.toString(), annotated);
     try {

@@ -2,6 +2,7 @@
 
 ## 0.3.1 (unreleased)
 
+- Open `.txt` and `.TXT` files as SPF source in VS Code and the bundled Emacs and Neovim configurations.
 - Indent RC5 instructions and comments under each `LABEL` in both document and selection formatting. Keep setup lines, top-level labels and `END` flush left.
 
 ## 0.3.0

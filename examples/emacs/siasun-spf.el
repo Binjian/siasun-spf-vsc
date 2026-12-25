@@ -9,7 +9,7 @@
               indent-tabs-mode nil
               tab-width 4))
 
-(add-to-list 'auto-mode-alist '("\\.\\(?:spf\\|SPF\\)\\'" . siasun-spf-mode))
+(add-to-list 'auto-mode-alist '("\\.\\(?:spf\\|SPF\\|txt\\|TXT\\)\\'" . siasun-spf-mode))
 (add-to-list 'eglot-server-programs
              `(siasun-spf-mode
                ,(expand-file-name "~/.local/bin/siasun-spf-lsp")

@@ -1,6 +1,9 @@
 -- Neovim 0.11+ with the standalone SIASUN SPF language server.
 vim.filetype.add({
-  extension = { spf = 'siasun-spf', SPF = 'siasun-spf' },
+  extension = {
+    spf = 'siasun-spf', SPF = 'siasun-spf',
+    txt = 'siasun-spf', TXT = 'siasun-spf',
+  },
 })
 
 vim.lsp.config('siasun_spf', {

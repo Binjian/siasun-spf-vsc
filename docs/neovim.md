@@ -63,12 +63,13 @@ require('siasun_spf')
 ```
 
 For an existing `init.vim`, use `lua require('siasun_spf')` there instead.
-Restart Neovim and open any `.spf` or `.SPF` file. No project marker is needed.
+Restart Neovim and open any `.spf`, `.SPF`, `.txt` or `.TXT` file.
+No project marker is needed.
 
 ## 4. Choose RC4 or RC5
 
-The module defaults to RC5 for all SPF buffers. Both dialects share the
-same extension. For RC4, edit the settings line in the **installed**
+The module defaults to RC5 for all SPF buffers. Both dialects work with
+either extension. For RC4, edit the settings line in the **installed**
 `lua/siasun_spf.lua`, restart Neovim and open `examples/counter-rc4.spf`.
 
 ```lua
@@ -101,7 +102,7 @@ For automatic formatting, append this block to the installed Lua module.
 ```lua
 vim.api.nvim_create_autocmd('BufWritePre', {
   group = vim.api.nvim_create_augroup('SiasunSpfFormat', { clear = true }),
-  pattern = { '*.spf', '*.SPF' },
+  pattern = { '*.spf', '*.SPF', '*.txt', '*.TXT' },
   callback = function(ev)
     if #vim.lsp.get_clients({ bufnr = ev.buf, name = 'siasun_spf' }) > 0 then
       vim.lsp.buf.format({ bufnr = ev.buf, name = 'siasun_spf', timeout_ms = 2000 })

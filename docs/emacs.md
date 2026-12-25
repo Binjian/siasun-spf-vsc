@@ -45,7 +45,7 @@ path also works when Emacs starts from a desktop launcher.
               indent-tabs-mode nil
               tab-width 4))
 
-(add-to-list 'auto-mode-alist '("\\.\\(?:spf\\|SPF\\)\\'" . siasun-spf-mode))
+(add-to-list 'auto-mode-alist '("\\.\\(?:spf\\|SPF\\|txt\\|TXT\\)\\'" . siasun-spf-mode))
 (add-to-list 'eglot-server-programs
              `(siasun-spf-mode
                ,(expand-file-name "~/.local/bin/siasun-spf-lsp")
@@ -54,9 +54,9 @@ path also works when Emacs starts from a desktop launcher.
 ```
 
 Restart Emacs or select the block in your init file and run
-`M-x eval-region`. Open a new `.spf` or `.SPF` file. The mode line should
-show **SIASUN SPF**. Use one LSP client for this mode to avoid duplicate
-diagnostics.
+`M-x eval-region`. The mode line should show **SIASUN SPF** for `.spf`,
+`.SPF`, `.txt` and `.TXT` files. Use one LSP client for this mode to avoid
+duplicate diagnostics.
 
 ## 3. Check the connection
 
@@ -83,7 +83,7 @@ END
 
 ## 4. Use RC4 in a project
 
-Both dialects use the same filename extension. For an RC4 project, create
+Both dialects work with either file extension. For an RC4 project, create
 `.dir-locals.el` at the project root with this content. If one already
 exists, merge the `siasun-spf-mode` entry into its outer list.
 

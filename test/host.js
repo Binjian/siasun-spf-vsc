@@ -61,6 +61,15 @@ exports.run = async function run() {
   const uri = vscode.Uri.file(path.join(folder, 'smoke.spf'));
   const rc4 = 'NOP\nMOVJ P1 VJ=20 ACC=50 CNT=0\nGOTO L10\nL10\nEND';
   const rc5 = 'NOP\nMOVJ P[1] V = 20 ACC = 50 FINE\nGOTO "ready"\nLABEL "ready"\nEND';
+  // Open a text export first so it must activate SPF support on its own.
+  for (const name of ['export.txt', 'second.TXT']) {
+    const file = vscode.Uri.file(path.join(folder, name));
+    fs.writeFileSync(file.fsPath, rc4);
+    const job = await vscode.workspace.openTextDocument(file);
+    assert.equal(job.languageId, 'siasun-spf', name);
+    await expectDiagnostics(job, 'RC5');
+  }
+
   fs.writeFileSync(uri.fsPath, rc4);
   const doc = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(doc);

@@ -1,6 +1,8 @@
 # SPF Assistant for SIASUN
 
-Write SIASUN Script Language (`.spf`) programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions, program drafts and source analysis.
+Write SIASUN Script Language programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions, program drafts and source analysis.
+
+The extension treats `.txt` and `.TXT` files as SPF source, just like `.spf` and `.SPF`. For ordinary text files, click the language mode in the status bar and select **Plain Text**.
 
 ## Emacs and Neovim
 
@@ -18,7 +20,7 @@ In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
 ## First program
 
 1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.1.vsix`. Use VS Code 1.96 or later.
-2. Open a `.spf` file or run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
+2. Open a `.spf` or `.txt` file. To start from scratch, run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
 3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.
 
@@ -33,7 +35,7 @@ LABEL "count"
 END
 ```
 
-Rename only the jump target to see a warning in Problems. Both controller families use the same file extension. The editor never guesses the dialect or rewrites source when you switch it.
+Rename only the jump target to see a warning in Problems. You can select either dialect for both file extensions. The editor never guesses the dialect or rewrites source when you switch it.
 
 | Operation | RC4 | RC5 |
 | --- | --- | --- |

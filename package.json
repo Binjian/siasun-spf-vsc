@@ -90,7 +90,9 @@
         ],
         "extensions": [
           ".spf",
-          ".SPF"
+          ".SPF",
+          ".txt",
+          ".TXT"
         ],
         "configuration": "./language-configuration.json"
       }
