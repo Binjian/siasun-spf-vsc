@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.2 (unreleased)
+## 0.3.2
 
 - Open `.txt` and `.TXT` files as SPF source in VS Code and the bundled Emacs and Neovim configurations.
 - Keep editor smoke tests quiet on success and show full logs on failure or with `--verbose`.

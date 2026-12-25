@@ -5,6 +5,10 @@
   "description": "Write SIASUN RC4 and RC5 robot programs with offline linting, formatting, snippets, instruction help and optional AI chat, drafting and source analysis.",
   "version": "0.3.2",
   "publisher": "robot-tools",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Binjian/siasun-spf-vsc.git"
+  },
   "license": "SEE LICENSE IN LICENSE.txt",
   "private": true,
   "engines": {
@@ -30,8 +34,8 @@
     "watch": "tsc -w -p .",
     "test": "npm run compile && node --test test/*.test.js",
     "vscode:prepublish": "npm run compile",
-    "package": "vsce package --allow-missing-repository --skip-license",
-    "publish:marketplace": "vsce publish --allow-missing-repository --skip-license",
+    "package": "vsce package",
+    "publish:marketplace": "vsce publish",
     "build:parsers": "node scripts/build-parsers.js",
     "build:lsp": "npm run compile && node scripts/build-lsp.js",
     "package:lsp": "npm run build:lsp && npm run test:lsp && node scripts/package-lsp.js",
@@ -49,7 +53,7 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/vscode": "1.96.0",
-    "@vscode/vsce": "^3.9.1",
+    "@vscode/vsce": "4.1.1",
     "typescript": "~5.9.3",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.2.0"

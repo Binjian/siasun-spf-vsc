@@ -11,15 +11,15 @@ features over stdio. One installation serves both editors. The Linux x86-64
 archive includes the runtime, both parsers, editor configurations and examples.
 The optional AI commands remain in VS Code.
 
-- [Install with Emacs and Eglot](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/docs/emacs.md)
-- [Install with Neovim's built-in LSP client](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/docs/neovim.md)
+- [Install with Emacs and Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/emacs.md)
+- [Install with Neovim's built-in LSP client](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/neovim.md)
 
 In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
 26.9 or newer. See `docs/development.md` for the distribution checks.
 
 ## First program
 
-1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.2.vsix`. Use VS Code 1.96 or later.
+1. In VS Code 1.96 or later, run `code --install-extension robot-tools.siasun-spf` or download the VSIX from [GitHub Releases](https://github.com/Binjian/siasun-spf-vsc/releases) and choose **Extensions → … → Install from VSIX…**.
 2. Open a `.spf` or `.txt` file. To start from scratch, run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
 3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.
@@ -160,7 +160,7 @@ use. The extension cannot verify physical safety, run jobs or upload them
 to a controller.
 
 See the [operator guide](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/deploy/VSCODE_AI.md)
-for setup and token management. The [implementation plan](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/arch-migrate/docs/public-ai-implementation-plan.md)
+for setup and token management. The [implementation plan](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/public-ai-implementation-plan.md)
 covers the API contract and release checks.
 
 ## Building from source

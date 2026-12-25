@@ -1,0 +1,146 @@
+name: Release SPF Assistant
+
+on:
+  push:
+    branches: [arch-migrate, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'Binjian/siasun-spf-vsc' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          cache: npm
+
+      - name: Read package version
+        id: package
+        run: |
+          version=$(jq -er '.version' package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          jq -e --arg v "$version" '.version == $v and .packages[""].version == $v' package-lock.json
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - name: Build and test the standalone language server
+        run: |
+          if [[ ! -f "$(dirname "$(node -p 'process.execPath')")/../LICENSE" ]]; then
+            export NODE_LICENSE_FILE="$RUNNER_TEMP/node-LICENSE"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -o "$NODE_LICENSE_FILE"
+          fi
+          npm run package:lsp
+
+      - name: Test the packaged extension in VS Code
+        run: |
+          curl -fsSL --retry 3 https://update.code.visualstudio.com/latest/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb" xvfb xauth
+          xvfb-run -a npm run test:vsix
+
+      - name: Collect packages and verify checksums
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          mkdir release
+          cp "siasun-spf-$VERSION.vsix" "dist/siasun-spf-lsp-$VERSION-linux-x64.tar.gz"{,.sha256} release/
+          cd release
+          sha256sum "siasun-spf-$VERSION.vsix" > "siasun-spf-$VERSION.vsix.sha256"
+          sha256sum -c -- *.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    # Both branches share a single tag for each package version.
+    concurrency:
+      group: release-v${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: release
+      - name: Publish the tested commit once
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$releases"; then
+            echo "::notice::Release $tag already exists. Leaving its assets unchanged."
+            exit 0
+          fi
+
+          # --target only applies to new tags. Never release an unrelated existing tag.
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "::error::Tag $tag already exists without a release. Check its target before retrying."
+            exit 1
+          fi
+
+          vsix="siasun-spf-$VERSION.vsix"
+          lsp="siasun-spf-lsp-$VERSION-linux-x64.tar.gz"
+          sha256sum -c "$vsix.sha256" "$lsp.sha256"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "SPF Assistant $VERSION" \
+            --notes "Install $vsix in VS Code, or use $lsp for Emacs and Neovim. [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$tag/CHANGELOG.md)" \
+            "$vsix" "$vsix.sha256" "$lsp" "$lsp.sha256"
+
+  marketplace:
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: marketplace-v${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      # On retries or a push of the same version to another branch, use the original release.
+      - name: Verify the released VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          vsix="siasun-spf-$VERSION.vsix"
+          gh release download "v$VERSION" --pattern "$vsix" --pattern "$vsix.sha256"
+          sha256sum -c "$vsix.sha256"
+          unzip -p "$vsix" extension/package.json | jq -e --arg v "$VERSION" \
+            '.publisher == "robot-tools" and .name == "siasun-spf" and .version == $v'
+      - name: Publish to Visual Studio Marketplace using Trusted Publishing
+        run: ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath "siasun-spf-$VERSION.vsix"

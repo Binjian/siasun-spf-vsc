@@ -1,9 +1,37 @@
 # Publish SPF Assistant for SIASUN to the VS Code Marketplace
 
-This guide walks through a public release of `siasun-spf` on the
-[Visual Studio Marketplace](https://marketplace.visualstudio.com/vscode).
-Build one VSIX file, test it in an isolated VS Code window, then upload that
-same file. **Only step 6 submits a release.**
+## Automatic releases
+
+The [release workflow](../.github/workflows/release.yml) runs on pushes to
+`arch-migrate` or `master` in `Binjian/siasun-spf-vsc`. To release a new
+version, update `package.json` and `package-lock.json` together with
+`npm version patch --no-git-tag-version`, update the changelog, then commit
+and push. The first successful build for that version creates a GitHub
+Release tagged `vX.Y.Z` at the tested commit. It includes the VSIX, Linux
+x64 language server archive and their SHA-256 checksums.
+
+In [Marketplace publisher management](https://marketplace.visualstudio.com/manage),
+select `robot-tools` and create a [Trusted Publishing policy](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
+
+| Field | Value |
+| --- | --- |
+| Policy name | Release workflow |
+| Provider | GitHub Actions |
+| Repository owner | `Binjian` |
+| Repository | `siasun-spf-vsc` |
+| Workflow | `release.yml` |
+| Environment | Leave blank |
+
+Only the Marketplace job can request an OIDC token. It downloads the released
+VSIX, checks the checksum and extension identity, then runs `vsce publish --oidc`.
+No personal access token is needed. If the policy is missing or incorrect,
+fix it and rerun the failed job in GitHub Actions. Repeated pushes reuse the
+existing release and skip any version already on the Marketplace.
+
+## Manual fallback
+
+Use the following steps only when publishing manually. Step 6 submits the
+tested package to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/vscode).
 
 > The current build uses publisher `robot-tools` and includes `LICENSE.txt`.
 > Confirm the publisher and license in steps 2 and 3 before distribution.
@@ -118,8 +146,7 @@ unzip -Z1 "$VSIX"
 unzip -p "$VSIX" extension/package.json
 ```
 
-The package script allows a missing repository and skips the missing-license
-warning. Check the archive itself before uploading.
+Check the archive itself before uploading.
 
 | Check | What to look for inside the VSIX |
 | --- | --- |
