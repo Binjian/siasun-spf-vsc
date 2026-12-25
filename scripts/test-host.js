@@ -8,9 +8,21 @@ const project = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'spf-host-'));
 const executable = process.env.CODE_EXECUTABLE ||
   (fs.existsSync('/usr/share/code/code') ? '/usr/share/code/code' : 'code');
+// Keep installer and editor output together without a child-process buffer limit.
+const log = path.join(tmp, 'vscode.log');
+const verbose = process.argv.includes('--verbose');
+const fd = verbose ? undefined : fs.openSync(log, 'w');
+const stdio = verbose ? 'inherit' : ['ignore', fd, fd];
 try {
   const folder = path.join(tmp, 'jobs');
   fs.mkdirSync(folder);
+  // --disable-extensions still leaves VS Code's built-in agent services active.
+  const profile = path.join(tmp, 'profile');
+  fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
+  fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
+    'chat.disableAIFeatures': true,
+    'chat.remoteAgentHostsEnabled': false,
+  }));
   const env = { ...process.env, SPF_TEST_ROOT: tmp };
   // Avoid routing the test back to the workbench that launched this terminal.
   delete env.VSCODE_IPC_HOOK_CLI;
@@ -24,7 +36,7 @@ try {
     const install = spawnSync(cli, [
       '--user-data-dir=' + path.join(tmp, 'installer-profile'), '--extensions-dir=' + location,
       '--install-extension', path.join(project, name + '-' + version + '.vsix'),
-    ], { env, stdio: 'inherit', timeout: 60000 });
+    ], { env, stdio, timeout: 60000 });
     if (install.error) throw install.error;
     if (install.status !== 0) throw new Error('VSIX installation failed.');
     const installed = fs.readdirSync(location, { withFileTypes: true })
@@ -33,20 +45,28 @@ try {
     extension = path.join(location, installed.name);
   }
   const result = spawnSync(executable, [
-    '--disable-extensions', '--disable-updates', '--disable-telemetry',
+    '--disable-extensions', '--disable-updates', '--disable-telemetry', '--disable-experiments',
     '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
-    '--user-data-dir=' + path.join(tmp, 'profile'),
+    '--user-data-dir=' + profile,
     '--extensions-dir=' + path.join(tmp, 'extensions'),
     '--extensionDevelopmentPath=' + extension,
     '--extensionTestsPath=' + path.join(project, 'test/host.js'),
     folder,
-  ], { env, stdio: 'inherit', timeout: 90000 });
+  ], { env, stdio, timeout: 90000 });
   if (result.error) throw result.error;
   // A CLI wrapper can return success without ever running the extension tests.
   if (result.status !== 0 || !fs.existsSync(path.join(tmp, 'passed'))) {
     throw new Error(`VS Code smoke tests failed or did not run (exit ${result.status}).`);
   }
+  if (!verbose && process.platform === 'linux' &&
+      /inotify_init.*Too many open files|EMFILE:.*watch/.test(fs.readFileSync(log, 'utf8'))) {
+    console.warn('VS Code could not start some file watchers (EMFILE). Check fs.inotify.max_user_instances. See docs/development.md.');
+  }
   console.log('VS Code smoke tests passed.');
+} catch (error) {
+  if (!verbose) process.stderr.write(fs.readFileSync(log));
+  throw error;
 } finally {
+  if (fd !== undefined) fs.closeSync(fd);
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 }

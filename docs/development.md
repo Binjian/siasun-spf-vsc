@@ -32,6 +32,28 @@ code --install-extension ./siasun-spf-0.3.1.vsix
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
 
+### Editor logs and Linux file watchers
+
+The temporary profile disables VS Code's built-in chat and remote agent
+discovery. Both commands print the installer and editor logs on failure.
+To stream the logs during a run, append `-- --verbose`, for example
+`npm run test:vsix -- --verbose`.
+
+A passing run can still warn that VS Code could not start file watchers
+(`EMFILE`). On Linux, check whether a fresh process can start one watcher
+and inspect the per-user limit on inotify instances.
+
+```sh
+node -e "require('node:fs').watch('.').close()"
+sysctl fs.inotify.max_user_instances
+```
+
+If the probe also reports `EMFILE`, close unused editor windows or other
+watcher-heavy applications and retry. On a host with a limit of 128, an
+administrator can raise it to 512 for all users until reboot with
+`sudo sysctl -w fs.inotify.max_user_instances=512`. The separate
+`fs.inotify.max_user_watches` setting controls how many paths can be watched.
+
 ## Standalone language server
 
 Build on the target OS and architecture. This step requires `tar` and a
