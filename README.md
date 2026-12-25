@@ -19,7 +19,7 @@ In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
 
 ## First program
 
-1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.1.vsix`. Use VS Code 1.96 or later.
+1. Install the VSIX with **Extensions → … → Install from VSIX…** or run `code --install-extension siasun-spf-0.3.2.vsix`. Use VS Code 1.96 or later.
 2. Open a `.spf` or `.txt` file. To start from scratch, run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
 3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.

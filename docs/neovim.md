@@ -13,10 +13,10 @@ checksum command if you only have the archive. If you already extracted
 the archive, start with the `install` command in the extracted directory.
 
 ```sh
-sha256sum -c siasun-spf-lsp-0.3.1-linux-x64.tar.gz.sha256
-mkdir siasun-spf-lsp-0.3.1
-tar -xzf siasun-spf-lsp-0.3.1-linux-x64.tar.gz -C siasun-spf-lsp-0.3.1
-cd siasun-spf-lsp-0.3.1
+sha256sum -c siasun-spf-lsp-0.3.2-linux-x64.tar.gz.sha256
+mkdir siasun-spf-lsp-0.3.2
+tar -xzf siasun-spf-lsp-0.3.2-linux-x64.tar.gz -C siasun-spf-lsp-0.3.2
+cd siasun-spf-lsp-0.3.2
 install -Dm755 ./siasun-spf-lsp "$HOME/.local/bin/siasun-spf-lsp"
 "$HOME/.local/bin/siasun-spf-lsp" --version
 nvim --version

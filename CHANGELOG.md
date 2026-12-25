@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.3.1 (unreleased)
+## 0.3.2 (unreleased)
 
 - Open `.txt` and `.TXT` files as SPF source in VS Code and the bundled Emacs and Neovim configurations.
+- Keep editor smoke tests quiet on success and show full logs on failure or with `--verbose`.
+
+## 0.3.1
+
 - Indent RC5 instructions and comments under each `LABEL` in both document and selection formatting. Keep setup lines, top-level labels and `END` flush left.
 
 ## 0.3.0
