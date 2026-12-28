@@ -1,23 +1,158 @@
 # SPF Assistant for SIASUN
 
+**简体中文** | [English](#english)
+
+使用 **新松 SPF 编程助手**，在桌面版 VS Code 中编写新松（SIASUN）RC4 和 RC5 机器人程序。扩展内置语言服务器和两套语法解析器，支持离线语法检查、指令补全、悬停帮助、标签跳转和代码格式化。这些功能在受限模式下也能使用。
+
+AI 功能默认关闭。连接兼容的 `llm-backend` 服务后，可以查询指令用法、生成程序草稿或分析现有源码。
+
+## 编写第一个程序
+
+1. 在 VS Code 1.96 或更高版本中安装 **SPF Assistant for SIASUN**，也可以在终端运行 `code --install-extension robot-tools.siasun-spf`。要离线安装，请从 [GitHub Releases](https://github.com/Binjian/siasun-spf-vsc/releases) 下载 VSIX 文件，再选择 **扩展 → … → 从 VSIX 安装…**。
+2. 打开 `.spf` 或 `.txt` 文件，或在命令面板中运行 **SIASUN SPF: New Program**。新程序包含 `NOP`、一行可编辑的注释和 `END`。
+3. 查看状态栏中的 **SPF RC5**。编写 RC4 程序时，点击它并选择 **RC4**。此设置仅对当前文件生效，关闭文件后失效。要更改默认版本，请在用户或工作区设置中将 `siasunSpf.dialect` 设为 `rc4` 或 `rc5`。
+4. 在行首输入指令名，按 **Ctrl+Space** 查看补全建议。插入代码片段后，按 **Tab** 在操作数之间切换。将鼠标悬停在指令上可查看用法。在跳转目标上按 **F12** 可转到标签定义，也可以在“大纲”中浏览标签。
+
+扩展会把 `.spf`、`.SPF`、`.txt` 和 `.TXT` 文件都识别为 SPF 程序。如果打开的是普通文本文件，请点击状态栏中的语言模式，选择 **纯文本（Plain Text）**。
+
+将下面的示例复制到一个新的 RC5 文件中。程序用整数寄存器 `I[1]` 从 0 计数到 3，不包含运动或输出指令。
+
+```text
+NOP
+I[1] = 0
+LABEL "count"
+    I[1] = I[1] + 1
+    IF I[1] < 3 : GOTO "count"
+END
+```
+
+试着只把 `GOTO "count"` 改成 `GOTO "other"`，保留原来的 `LABEL "count"`。“问题”面板会提示找不到对应的标签。
+
+`.spf` 和 `.txt` 文件都可以使用 RC4 或 RC5 语法。编辑器不会自动推断控制器版本，切换版本也不会改写源码。下表对比了两种语法的写法。
+
+| 操作 | RC4 | RC5 |
+| --- | --- | --- |
+| 初始化计数器 | `SET I1 0` | `I[1] = 0` |
+| 计数器加 1 | `ADD I1 1` | `I[1] = I[1] + 1` |
+| 定义标签 | `L10` | `LABEL "count"` |
+| 满足条件时跳转 | `IF I1<3 L10` | `IF I[1] < 3 : GOTO "count"` |
+
+## 本地检查
+
+“问题”面板会显示语法错误。语法解析成功后，扩展还会检查标签是否重复定义，以及每个跳转目标是否都有对应的标签。
+
+- 对于从控制器导出的作业文件，扩展只检查 `#INST` 和 `#PARAM` 之间的指令段，不检查元数据、示教点或外部作业。
+- RC5 程序须以 `NOP` 开头、以 `END` 结尾，中间不能留空行。普通运动指令和特定应用的运动指令使用不同的语法。RC4 还支持检查程序片段。
+- 每个文件最多显示 100 条问题。文件长度超过 100 万个 UTF-16 代码单元时，扩展会跳过本地分析。解析超时会显示警告。
+
+要关闭“问题”面板中的 SPF 诊断，请将 `siasunSpf.diagnostics` 设为 `false`。
+
+## 代码格式化
+
+确认状态栏里的控制器版本后，运行 **格式化文档（Format Document）**，或选中几行代码并运行 **格式化选定内容（Format Selection）**。
+
+格式化工具根据当前语法调整缩进和空格。例如，RC5 中的 `I[1]=I[1]+1` 会变为 `I[1] = I[1] + 1`，RC4 运动参数则保留 `VJ=20` 这样的紧凑写法。
+
+RC5 程序中，第一个 `LABEL` 之前的初始化语句、顶层标签和 `END` 都顶格书写。标签下的指令和注释缩进一级，直到同一代码块中的下一个标签或该块结束。单行 `IF … : GOTO` 不增加缩进。
+
+格式化会保留注释、字符串、换行符和指令段以外的作业数据。如果文件有语法错误、超出分析长度限制、解析超时，或格式化前后的解析结果不同，扩展会保留原文。
+
+如需在保存 SPF 文件时自动格式化，请将以下配置合并到 VS Code 的 `settings.json` 中，并按项目要求调整缩进。
+
+```json
+{
+  "siasunSpf.dialect": "rc5",
+  "siasunSpf.diagnostics": true,
+  "[siasun-spf]": {
+    "editor.defaultFormatter": "robot-tools.siasun-spf",
+    "editor.formatOnSave": true,
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4
+  }
+}
+```
+
+## 在线 AI 助手（可选）
+
+本地编辑、语法检查和格式化无需账号和网络连接，也无需单独安装语言服务器。
+
+### 连接 llm-backend
+
+1. 向服务管理员获取完整的 HTTPS 地址和个人令牌。此 API 与小程序共用 FastAPI 服务，使用独立账号，需要管理员先开通。
+2. 打开受信任的工作区。在命令面板中运行 **SIASUN SPF: Open AI Assistant**，或点击活动栏中的 **SPF Assistant**。选择 **Backend URL**，在用户设置中填写 `siasunSpf.backendUrl`。请把示例中的主机名替换为管理员提供的主机名。
+
+   ```json
+   {
+     "siasunSpf.backendUrl": "https://ai.example.org/vscode/v1",
+     "siasunSpf.dialect": "rc5"
+   }
+   ```
+
+3. 点击 **Set token**，粘贴令牌，然后点击 **Connect**。展开账号名称可查看有效期、可用功能和请求限额。也可以运行 **SIASUN SPF: Test AI Connection** 检查账号，此命令不会发送提示词。
+4. 在侧边栏选择工作模式和控制器版本。输入问题或编程需求，点击 **Send** 或按 **Ctrl+Enter**（macOS 上为 **Cmd+Enter**），核对目标地址和发送内容后再确认。点击 **Stop** 可取消正在进行的请求。
+
+VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器前，如需移除当前凭据，请点击 **Clear token** 或运行 **SIASUN SPF: Clear Backend API Key**。清空服务地址即可恢复离线使用。令牌丢失时可联系管理员撤销。在本地清除令牌不会删除服务器上保存的会话。
+
+### 选择工作模式
+
+| 模式 | 用法 |
+| --- | --- |
+| 知识库问答（Knowledge base） | 例如，提问“`MOVJ` 指令有什么作用？”展开 **References** 可查看相关的手册摘录。每次提问时请提供完整的上下文。 |
+| 通用编程（Generic coding） | 描述任务，例如“用整数寄存器循环计数三次，不使用运动或 I/O 指令”。检查修正后的程序草稿和校验警告。 |
+| 模板编程（Template programming） | 根据所选控制器版本选择模板类别。分别检查模板和通过校验的展开程序。 |
+| 源码分析（Source analysis） | 点击 **Analyze source**，选择 **Send Selection** 发送选中内容，或选择 **Send Active File** 发送当前文件。点击 **Compare annotations**，在只读视图中对比提交时的源码和带注释的版本。 |
+
+点击 **History** 可查看当前模式下保存的会话。选择会话继续对话，点击 **Load more** 查看更早的记录，或点击 **Delete** 并确认删除。点击 **+ New** 可开始新对话。未完成的回复也可能保存在历史记录中。
+
+侧边栏实时显示的内容尚未校验。只有在草稿生成完毕并通过所选控制器版本的校验后，才能点击 **Open as unsaved SPF**，在新的未保存文件中查看程序。扩展不会修改当前文档。
+
+### 单次问答与程序生成
+
+命令面板和编辑器右键菜单还提供两条命令。
+
+- **Ask About SPF** 在当前文件旁以纯文本显示单次回答。个人 API 不会将这次问答保存为会话。
+- **Draft Program** 新建编程会话，并在新的未保存文件中打开通过校验的最终程序。点击 **Show Warnings** 可查看警告。
+
+### 旧版服务和本地服务
+
+连接旧版私有服务时，请填写服务根地址（例如 `http://127.0.0.1:40000`），再运行 **SIASUN SPF: Set Backend API Key**，输入管理员提供的旧版密钥。此模式仅支持单次问答和程序生成。请妥善保管共享密钥。
+
+连接本地个人 API 时，请在服务根地址后加上 `/vscode/v1`，并使用个人令牌。只有回环地址允许使用 HTTP。在远程开发环境中，回环地址指向运行扩展宿主的机器。
+
+### 数据共享与程序复核
+
+- **Send Prompt Only** 仅发送提示词和生成设置。选择 **Include Selection** 还会发送 SPF 编辑器中主选区的内容。
+- 源码分析只在确认后发送选中的文本或当前 SPF 文件的全部内容。文件名和路径保留在本地。单次输入上限为 32,000 个字符。
+- 后端会保存会话内容，也可能调用外部模型服务。请勿提交敏感信息。取消请求不会撤回已发送的数据。遇到配额限制时，请按提示等待后再试。
+
+**使用程序前必须由工程人员复核。** 请核对控制器版本、已安装的选件、示教点、坐标系、速度、I/O 分配及联锁条件。扩展无法验证现场安全性，也不能运行作业或将作业上传到控制器。
+
+有关服务配置和令牌管理，请参阅[管理员指南](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/deploy/VSCODE_AI.md)。[实施计划](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/public-ai-implementation-plan.md)介绍了 API 约定和发布前的检查步骤。
+
+## 在 Emacs 和 Neovim 中使用
+
+独立语言服务器 `siasun-spf-lsp` 通过标准输入输出为两款编辑器提供相同的离线语言功能，只需安装一次。Linux x86-64 压缩包包含运行时、两套解析器、编辑器配置和示例。AI 命令仅在 VS Code 中可用。
+
+- [配置 Emacs 和 Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/emacs.md)
+- [配置 Neovim 内置 LSP 客户端](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/neovim.md)
+
+要从源码构建独立语言服务器，请使用 Node.js 26.9 或更高版本，依次运行 `npm ci` 和 `npm run package:lsp`。发行包检查步骤见 `docs/development.md`。
+
+## 从源码构建 VS Code 扩展
+
+使用 Node.js 22 或更高版本，在扩展目录中依次运行 `npm ci`、`npm test` 和 `npm run package`。有关隔离环境测试、更新解析器和发布到扩展市场的说明，请参阅 `docs/development.md`。通用编程助手的产品需求见 `docs/PRD.md`。
+
+---
+
+## English
+
+[简体中文](#spf-assistant-for-siasun) | **English**
+
 Write SIASUN Script Language programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions, program drafts and source analysis.
 
 The extension treats `.txt` and `.TXT` files as SPF source, just like `.spf` and `.SPF`. For ordinary text files, click the language mode in the status bar and select **Plain Text**.
 
-## Emacs and Neovim
-
-The standalone `siasun-spf-lsp` executable provides the same offline language
-features over stdio. One installation serves both editors. The Linux x86-64
-archive includes the runtime, both parsers, editor configurations and examples.
-The optional AI commands remain in VS Code.
-
-- [Install with Emacs and Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/emacs.md)
-- [Install with Neovim's built-in LSP client](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/neovim.md)
-
-In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
-26.9 or newer. See `docs/development.md` for the distribution checks.
-
-## First program
+### First program
 
 1. In VS Code 1.96 or later, run `code --install-extension robot-tools.siasun-spf` or download the VSIX from [GitHub Releases](https://github.com/Binjian/siasun-spf-vsc/releases) and choose **Extensions → … → Install from VSIX…**.
 2. Open a `.spf` or `.txt` file. To start from scratch, run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
@@ -35,7 +170,9 @@ LABEL "count"
 END
 ```
 
-Rename only the jump target to see a warning in Problems. You can select either dialect for both file extensions. The editor never guesses the dialect or rewrites source when you switch it.
+Change `GOTO "count"` to `GOTO "other"` and leave `LABEL "count"` unchanged. The Problems panel will warn you that the target has no matching label.
+
+You can select either dialect for both file extensions. The editor never guesses the dialect or rewrites source when you switch it.
 
 | Operation | RC4 | RC5 |
 | --- | --- | --- |
@@ -44,13 +181,13 @@ Rename only the jump target to see a warning in Problems. You can select either 
 | Define a label | `L10` | `LABEL "count"` |
 | Branch to it | `IF I1<3 L10` | `IF I[1] < 3 : GOTO "count"` |
 
-## Local checks
+### Local checks
 
 The Problems panel shows syntax errors and, after successful parsing, duplicate or unresolved labels. For exported jobs, checks cover the instruction section from `#INST` up to `#PARAM`. Metadata, taught positions and external jobs are outside this check. The RC5 grammar expects `NOP` through `END` without internal blank lines. Its ordinary motion and application-specific motion forms differ. The more permissive RC4 grammar also accepts fragments.
 
 Set `siasunSpf.diagnostics` to `false` to disable Problems entries. Local analysis skips files above one million UTF-16 units and reports a warning if parsing times out. Up to 100 issues appear per file.
 
-## Formatting
+### Formatting
 
 Check the dialect in the status bar, then run **Format Document** or select lines and run **Format Selection**. The formatter indents blocks and adjusts spacing where the dialect permits it. For example, RC5 `I[1]=I[1]+1` becomes `I[1] = I[1] + 1`. RC4 motion parameters keep their compact form, such as `VJ=20`.
 
@@ -73,12 +210,12 @@ To opt into formatting on save for SPF files, add these entries to your VS Code 
 }
 ```
 
-## Optional online assistance
+### Optional online assistance
 
 AI is off by default. Local editing, linting and formatting require no account,
 network access or separate language server installation.
 
-### Connect to llm-backend
+#### Connect to llm-backend
 
 1. Obtain the full HTTPS URL and a personal token from your service operator.
    The public API shares the mini-program's FastAPI service and uses a separate
@@ -109,7 +246,7 @@ remove the current credential. Clear the URL to return to offline use. An
 operator can revoke a lost token. Clearing it locally leaves saved sessions
 on the server.
 
-### Supported AI features
+#### Supported AI features
 
 | Mode | What you can do |
 | --- | --- |
@@ -127,7 +264,7 @@ The sidebar presents streamed text as unverified. **Open as unsaved SPF** is
 available only for completed drafts with successful validation for the chosen
 dialect. The extension never applies changes to your active document.
 
-### Ask About SPF and Draft Program
+#### Ask About SPF and Draft Program
 
 The Command Palette and the editor context menu also offer **Ask About SPF**
 and **Draft Program**. Ask opens the one-shot answer as plain text beside
@@ -135,7 +272,7 @@ your file. The personal API does not save this question as a conversation.
 Draft starts a fresh coding session and opens the final validated program in
 a new unsaved editor. Choose **Show Warnings** to review advisories.
 
-### Legacy and local servers
+#### Legacy and local servers
 
 For a legacy private deployment use its base URL, for example
 `http://127.0.0.1:40000`, and **SIASUN SPF: Set Backend API Key** with the
@@ -144,7 +281,7 @@ shared service keys private. For a local personal API append `/vscode/v1`
 and use a personal token. HTTP is allowed only on loopback, which refers
 to the extension host in Remote Development.
 
-### Data sharing and review
+#### Data sharing and review
 
 **Send Prompt Only** sends your prompt and generation settings. **Include
 Selection** adds the primary SPF selection. Source analysis sends the selected
@@ -163,6 +300,19 @@ See the [operator guide](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-mig
 for setup and token management. The [implementation plan](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/public-ai-implementation-plan.md)
 covers the API contract and release checks.
 
-## Building from source
+### Emacs and Neovim
+
+The standalone `siasun-spf-lsp` executable provides the same offline language
+features over stdio. One installation serves both editors. The Linux x86-64
+archive includes the runtime, both parsers, editor configurations and examples.
+The optional AI commands remain in VS Code.
+
+- [Install with Emacs and Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/emacs.md)
+- [Install with Neovim's built-in LSP client](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/neovim.md)
+
+In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
+26.9 or newer. See `docs/development.md` for the distribution checks.
+
+### Building from source
 
 In the extension folder, run `npm ci`, `npm test` and `npm run package` with Node.js 22 or newer. See `docs/development.md` for isolated editor tests, parser updates and Marketplace publishing. The general code assistant product requirements are in `docs/PRD.md`.
