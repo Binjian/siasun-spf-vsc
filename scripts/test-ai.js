@@ -1,4 +1,4 @@
-// Opt in only on an approved, isolated server. Public checks consume ten
+// Opt in only on an approved, isolated server. Public checks consume eight or ten
 // generations. The legacy service may retain one-shot questions.
 const { randomUUID } = require('node:crypto');
 const { ask, draftInSession, endpoint, getAccount, isPublic } = require('../out/backend');
@@ -61,10 +61,12 @@ async function smoke(url, token, log = console.log) {
   if (!url || !token) throw new Error('Set SPF_AI_TEST_URL and SPF_AI_TEST_TOKEN to run the live AI smoke test.');
   const base = endpoint(url);
   const personal = isPublic(base);
-  if (personal) await getAccount(base, token, deadline());
+  const canAsk = !personal || (await getAccount(base, token, deadline())).capabilities.includes('ask');
   for (const dialect of ['rc4', 'rc5']) {
-    await ask(base, token, dialect, question, deadline());
-    log(dialect, 'received a complete answer');
+    if (canAsk) {
+      await ask(base, token, dialect, question, deadline());
+      log(dialect, 'received a complete answer');
+    }
     if (!personal) {
       await legacy(base, token, dialect);
       log(dialect, 'verified a legacy draft');

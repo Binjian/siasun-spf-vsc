@@ -110,10 +110,12 @@ staging deployment, supply `SPF_AI_TEST_URL` and `SPF_AI_TEST_TOKEN` through
 the environment. Keep the token out of source files and shell history.
 Run `npm run test:ai` from the extension directory.
 
-A URL ending in `/vscode/v1` uses a dedicated personal test account. Allow ten
-generations for both dialects across Ask and the four modes. The script
-checks saved turns against the streamed results and requests deletion of
-the test sessions, including on failure. A legacy URL uses the private
+A URL ending in `/vscode/v1` uses a dedicated personal test account. Allow
+eight generations to check all four tabs on RC4 and RC5, even with
+`ENABLE_LEGACY_FAQ=false`. If `/me` lists the `ask` capability, the script
+also tests **Ask once** on each dialect, bringing the total to ten generations.
+It checks saved turns against the streamed results and requests deletion
+of the test sessions, including on failure. A legacy URL uses the private
 service key and exercises Ask and Draft. Providers may retain inputs.
 Remove the environment credentials after testing.
 

@@ -191,10 +191,12 @@ test('analysis rejects path disclosure, mismatched originals, instruction edits 
   }
 });
 
-test('the opt-in smoke test covers both controllers, deletes test sessions and logs only outcomes', async t => {
+async function checkSmoke(t, withAsk) {
   const { smoke } = require('../scripts/test-ai');
+  const capabilities = ['knowledge_base', 'coding', 'program_rag', 'coding_analysis'];
+  if (withAsk) capabilities.push('ask');
   const queue = [Response.json({
-    user_id: 'private', expires_at: '2030-01-01T00:00:00Z', capabilities: [],
+    user_id: 'private', expires_at: '2030-01-01T00:00:00Z', capabilities,
     limits: { per_minute: 10, per_day: 100, concurrent: 2 },
   })];
   const chat = () => Response.json({ session_id: 'chat', title: 'private' });
@@ -205,8 +207,8 @@ test('the opt-in smoke test covers both controllers, deletes test sessions and l
     const code = { ...saved, dialect, validation: report };
     const template = { ...code, category: 'palletizing', snippets: [code] };
     const result = { ...analysis, dialect, original_code: saved.code, annotated_code: saved.code, validation: report };
+    if (withAsk) queue.push(Response.json({ answer: 'private', status: 'Complete' }));
     queue.push(
-      Response.json({ answer: 'private', status: 'Complete' }),
       chat(), stream(meta + 'data: private\n\n' + done), Response.json([code]), removed(),
       chat(), stream(meta + event('code', code) + event('validation', report) + done), Response.json([code]), removed(),
       Response.json({ NA: 'unspecified', palletizing: '码垛' }),
@@ -218,11 +220,20 @@ test('the opt-in smoke test covers both controllers, deletes test sessions and l
   const requests = replies(t, ...queue);
   const logs = [];
   await smoke(base, key, (...args) => logs.push(args));
-  assert.equal(logs.length, 10);
+  assert.equal(logs.length, withAsk ? 10 : 8);
   assert.doesNotMatch(JSON.stringify(logs), /private|personal-token|NOP|END/);
-  assert.equal(requests().filter(([method]) => method === 'DELETE').length, 8);
-  assert.equal(requests().filter(([, path]) => path.endsWith('/stream')).length, 8);
-});
+  const calls = requests();
+  assert.equal(calls.filter(([method]) => method === 'DELETE').length, 8);
+  assert.equal(calls.filter(([, path]) => path === '/iqav1').length, withAsk ? 2 : 0);
+  assert.deepEqual(calls.filter(([, path]) => path.endsWith('/stream')).map(([, path, body]) => [path, body.dialect]),
+    ['rc4', 'rc5'].flatMap(dialect => ['knowledge_base', 'coding_generic', 'coding_template', 'coding_analysis']
+      .map(route => ['/' + route + '/sessions/chat/stream', dialect])));
+}
+
+test('the opt-in smoke test covers both controllers, deletes test sessions and logs only outcomes',
+  t => checkSmoke(t, true));
+test('without one-shot Ask the smoke test still checks all four tabs on both controllers',
+  t => checkSmoke(t, false));
 
 test('smoke failures still remove the synthetic legacy session without logging model output', async t => {
   const { smoke } = require('../scripts/test-ai');
