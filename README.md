@@ -79,7 +79,7 @@ RC5 程序中，第一个 `LABEL` 之前的初始化语句、顶层标签和 `EN
 ### 连接 llm-backend
 
 1. 向服务管理员获取完整的 HTTPS 地址和个人令牌。此 API 与小程序共用 FastAPI 服务，使用独立账号，需要管理员先开通。
-2. 打开受信任的工作区。在命令面板中运行 **SIASUN SPF: Open AI Assistant**，或点击活动栏中的 **SPF Assistant**。选择 **Backend URL**，在用户设置中填写 `siasunSpf.backendUrl`。请把示例中的主机名替换为管理员提供的主机名。
+2. 打开受信任的工作区。在命令面板中运行 **SIASUN SPF: Open AI Assistant**，或点击活动栏中的 **SPF Assistant**。选择 **服务地址**，在用户设置中填写 `siasunSpf.backendUrl`。请把示例中的主机名替换为管理员提供的主机名。
 
    ```json
    {
@@ -88,23 +88,27 @@ RC5 程序中，第一个 `LABEL` 之前的初始化语句、顶层标签和 `EN
    }
    ```
 
-3. 点击 **Set token**，粘贴令牌，然后点击 **Connect**。展开账号名称可查看有效期、可用功能和请求限额。也可以运行 **SIASUN SPF: Test AI Connection** 检查账号，此命令不会发送提示词。
-4. 在侧边栏选择工作模式和控制器版本。输入问题或编程需求，点击 **Send** 或按 **Ctrl+Enter**（macOS 上为 **Cmd+Enter**），核对目标地址和发送内容后再确认。点击 **Stop** 可取消正在进行的请求。
+3. 点击 **设置令牌**，粘贴令牌，然后点击 **连接**。展开账号名称可查看有效期、可用功能和请求限额。也可以运行 **SIASUN SPF: Test AI Connection** 检查账号，此命令不会发送提示词。
+4. 在输入框上方选择标签页，再选择 RC4 或 RC5。输入问题或编程需求，点击发送箭头或按 **Ctrl+Enter**（macOS 上为 **Cmd+Enter**），核对目标地址和发送内容后再确认。
 
-VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器前，如需移除当前凭据，请点击 **Clear token** 或运行 **SIASUN SPF: Clear Backend API Key**。清空服务地址即可恢复离线使用。令牌丢失时可联系管理员撤销。在本地清除令牌不会删除服务器上保存的会话。
+VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器前，如需移除当前凭据，请点击 **清除令牌** 或运行 **SIASUN SPF: Clear Backend API Key**。清空服务地址即可恢复离线使用。令牌丢失时可联系管理员撤销。在本地清除令牌不会删除服务器上保存的会话。
 
-### 选择工作模式
+### 使用四个对话标签页
+
+离线时可以切换标签页，预览各项功能。连接后，账号未开通的标签页会变灰。标签页获得焦点后，可用左右方向键切换。
+
+每个标签页分别保留当前会话、草稿和控制器版本。切换后，已确认的请求会在原标签页继续运行，圆点表示正在生成回复。回到该页点击 **停止** 即可单独取消。重新连接、更换令牌或服务地址会取消所有请求并清空本地草稿。
 
 | 模式 | 用法 |
 | --- | --- |
-| 知识库问答（Knowledge base） | 例如，提问“`MOVJ` 指令有什么作用？”展开 **References** 可查看相关的手册摘录。每次提问时请提供完整的上下文。 |
-| 通用编程（Generic coding） | 描述任务，例如“用整数寄存器循环计数三次，不使用运动或 I/O 指令”。检查修正后的程序草稿和校验警告。 |
-| 模板编程（Template programming） | 根据所选控制器版本选择模板类别。分别检查模板和通过校验的展开程序。 |
-| 源码分析（Source analysis） | 点击 **Analyze source**，选择 **Send Selection** 发送选中内容，或选择 **Send Active File** 发送当前文件。点击 **Compare annotations**，在只读视图中对比提交时的源码和带注释的版本。 |
+| 知识库（Knowledge） | 例如，提问“`MOVJ` 指令有什么作用？”展开 **参考资料** 可查看相关的手册摘录。每次提问时请提供完整的上下文。 |
+| 通用编程（Coding） | 描述任务，例如“用整数寄存器循环计数三次，不使用运动或 I/O 指令”。检查修正后的程序草稿和校验警告。 |
+| 模板编程（Template） | 根据所选控制器版本选择模板类别。分别检查模板和通过校验的展开程序。 |
+| 程序解析（Analysis） | 点击 **分析源码**，选择 **Send Selection** 发送选中内容，或选择 **Send Active File** 发送当前文件。点击 **对比注释**，在只读视图中对比提交时的源码和带注释的版本。 |
 
-点击 **History** 可查看当前模式下保存的会话。选择会话继续对话，点击 **Load more** 查看更早的记录，或点击 **Delete** 并确认删除。点击 **+ New** 可开始新对话。未完成的回复也可能保存在历史记录中。
+点击左上角的时钟图标可查看当前标签页的历史对话。选择会话继续对话，点击 **加载更多** 查看更早的记录，或点击 **删除** 并确认删除。点击右上角的 **＋** 可在当前页开始新对话。未完成的回复也可能保存在历史记录中。
 
-侧边栏实时显示的内容尚未校验。只有在草稿生成完毕并通过所选控制器版本的校验后，才能点击 **Open as unsaved SPF**，在新的未保存文件中查看程序。扩展不会修改当前文档。
+侧边栏实时显示的内容尚未校验。只有在草稿生成完毕并通过所选控制器版本的校验后，才能点击 **在未保存的 SPF 文件中打开**。扩展不会修改当前文档。
 
 ### 单次问答与程序生成
 
@@ -236,9 +240,10 @@ network access or separate language server installation.
    account name to check expiry, supported features and request limits.
    **SIASUN SPF: Test AI Connection** also checks the account without sending
    a prompt.
-4. Choose the mode and RC4 or RC5 in the sidebar. Press **Send** or
+4. Choose a tab above the message box and select RC4 or RC5. Enter a prompt
+   and click the send arrow or press
    **Ctrl+Enter** (**Cmd+Enter** on macOS), then review the destination and
-   content before confirming. **Stop** cancels a running request.
+   content before confirming.
 
 VS Code SecretStorage keeps credentials separate for each URL. Use **Clear
 token** or **SIASUN SPF: Clear Backend API Key** before changing servers to
@@ -246,18 +251,27 @@ remove the current credential. Clear the URL to return to offline use. An
 operator can revoke a lost token. Clearing it locally leaves saved sessions
 on the server.
 
-#### Supported AI features
+#### Using the four chat tabs
+
+You can preview each tab offline. After you connect, tabs outside your
+account's permissions are disabled. Use the left and right arrow keys to
+switch when a tab has focus.
+
+Each tab keeps its own conversation, draft and controller choice. A dot
+marks a reply still in progress. You can switch away while it runs and
+return to press **Stop** to cancel just that reply. Reconnecting or changing
+the token or backend URL cancels all requests and clears local drafts.
 
 | Mode | What you can do |
 | --- | --- |
-| Knowledge base | Ask a question such as “What does MOVJ do?” and expand **References** for available manual excerpts. Each question should include enough context to stand alone. |
-| Generic coding | Describe a program, for example “Count three iterations using an integer register without motion or I/O.” Review the corrected draft and validation warnings. |
-| Template programming | Choose a category for the selected dialect. Review the template and any validated expansions separately. |
-| Source analysis | Choose **Analyze source**, then **Send Selection** or **Send Active File**. Use **Compare annotations** to inspect a read-only diff against the submitted snapshot. |
+| Knowledge | Ask the knowledge base a question such as “What does MOVJ do?” and expand **References** for available manual excerpts. Each question should include enough context to stand alone. |
+| Coding | Describe a program, for example “Count three iterations using an integer register without motion or I/O.” Review the corrected draft and validation warnings. |
+| Template | Choose a category for the selected dialect. Review the template and any validated expansions separately. |
+| Analysis | Choose **Analyze source**, then **Send Selection** or **Send Active File**. Use **Compare annotations** to inspect a read-only diff against the submitted snapshot. |
 
-**History** opens saved sessions for the current mode. Choose one to continue,
+The **History** clock icon opens saved sessions for the current tab. Choose one to continue,
 use **Load more** for older sessions or confirm **Delete** to remove a session.
-**+ New** starts a separate conversation. Incomplete responses may remain in
+The **+** button starts a new conversation in the current tab. Incomplete responses may remain in
 history as partial turns.
 
 The sidebar presents streamed text as unverified. **Open as unsaved SPF** is

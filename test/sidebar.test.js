@@ -137,8 +137,12 @@ test('template selection only offers concrete categories and resumes the origina
   app.turn.status = 'AwaitingSelection';
   await app.send('history');
   await app.send('load', { index: 0 });
+  await app.send('mode', { mode: 'analysis' });
+  await app.send('mode', { mode: 'template' });
+  assert.equal(app.view().turns[0].status, 'AwaitingSelection');
   app.turn = { ...app.turn, status: 'Complete', text: 'Template', programs: [{ code: 'NOP\nEND', warnings: [] }] };
   await app.send('send', { prompt: 'Replaced', dialect: 'rc5', turnId: 'forged' });
+  assert.equal(app.messages.find(m => m.type === 'submitted').prompt, undefined);
   assert.deepEqual(app.calls.at(-1).slice(0, 4), ['stream', 'template', 'session-1', {
     prompt: 'Question', dialect: 'rc4', category: 'welding', turnId: 'turn-1', language: 'en',
   }]);
@@ -146,6 +150,103 @@ test('template selection only offers concrete categories and resumes the origina
   assert.equal(app.view().turns[0].text, 'Template');
   await app.send('open', { index: 0, program: 0 });
   assert.deepEqual(app.programs, [{ dialect: 'rc4', content: 'NOP\nEND' }]);
+});
+
+test('connecting opens the previewed tab only when allowed by the account', async t => {
+  const app = conversation(t);
+  app.vscode.env.language = 'zh-cn';
+  await app.send('ready');
+  assert.equal(app.view().language, 'zh-cn');
+  await app.send('connect', { mode: 'analysis', tab: 'analysis' });
+  assert.deepEqual(app.view().modes.map(m => m.id), ['general', 'generic', 'template', 'analysis']);
+  assert.equal(app.view().mode, 'analysis');
+  app.account.capabilities = ['coding', 'program_rag'];
+  await app.send('connect', { mode: 'analysis' });
+  assert.deepEqual(app.view().modes.map(m => m.id), ['generic', 'template']);
+  assert.equal(app.view().mode, 'generic');
+  await app.send('mode', { mode: 'analysis' });
+  assert.equal(app.view().mode, 'generic');
+});
+
+test('each tab restores its own conversation, dialect and history until an account reset', async t => {
+  const app = conversation(t);
+  await app.connect();
+  await app.send('send', { prompt: 'Question', dialect: 'rc4' });
+  await app.send('history');
+  await app.send('mode', { mode: 'generic' });
+  assert.equal(app.view().historyOpen, false);
+  assert.deepEqual(app.view().sessions, []);
+  assert.equal(app.view().clearPrompt, false);
+  app.turn = { ...app.turn, dialect: 'rc5', prompt: 'Draft' };
+  await app.send('send', { prompt: 'Draft', dialect: 'rc5' });
+  await app.send('mode', { mode: 'generic' });
+  await app.send('new', { tab: 'general' });
+  assert.equal(app.view().title, 'Draft');
+  await app.send('mode', { mode: 'general' });
+  assert.deepEqual(app.view().sessions, ['First']);
+  assert.equal(app.view().turns[0].prompt, 'Question');
+  await app.send('history');
+  app.choice = 'Delete';
+  await app.send('delete', { index: 0 });
+  assert.deepEqual(app.view().turns, []);
+  await app.send('mode', { mode: 'generic' });
+  assert.equal(app.view().dialect, 'rc5');
+  assert.equal(app.view().turns[0].prompt, 'Draft');
+  app.choice = 'Send Prompt Only';
+  await app.send('send', { prompt: 'Continue', dialect: 'rc5' });
+  assert.equal(app.calls.filter(([method]) => method === 'create').length, 2);
+  assert.equal(app.view().turns.length, 2);
+  await app.send('mode', { mode: 'general' });
+  await app.send('connect');
+  await app.send('mode', { mode: 'generic' });
+  assert.deepEqual(app.view().turns, []);
+  assert.equal(app.view().dialect, 'rc4');
+});
+
+test('confirmed streams advance independently, restore progress and stop only in the intended tab', async t => {
+  const app = conversation(t);
+  await app.connect();
+  const streams = {};
+  app.methods.stream = (mode, _id, { prompt, dialect }, update) => new Promise(resolve => {
+    streams[mode] = { update, finish: () => resolve({ ...app.turn, prompt, dialect }) };
+  });
+  t.after(() => { for (const stream of Object.values(streams)) stream.finish(); });
+  const general = app.send('send', { prompt: 'Question', dialect: 'rc4' });
+  await app.send('mode', { mode: 'generic' }); // Confirmation is still pending.
+  assert.equal(app.view().mode, 'general');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(app.view(), { type: 'submitted', mode: 'general', prompt: 'Question', dialect: 'rc4' });
+  await app.send('mode', { mode: 'generic' });
+  assert.equal(app.view().busy, false);
+  assert.deepEqual(app.view().busyModes, ['general']);
+  const generic = app.send('send', { prompt: 'Draft', dialect: 'rc5' });
+  await new Promise(resolve => setImmediate(resolve));
+  streams.generic.update('Validating');
+  streams.general.update('Answer so far');
+  assert.deepEqual(app.view(), { type: 'progress', text: 'Validating' });
+  await app.send('mode', { mode: 'general' });
+  assert.equal(app.view().busy, true);
+  assert.deepEqual(app.view().busyModes, ['general', 'generic']);
+  assert.deepEqual(app.view().submitted, { dialect: 'rc4', prompt: 'Question' });
+  assert.equal(app.view().progress, 'Answer so far');
+  await app.send('stop', { tab: 'generic' });
+  streams.general.update('Still streaming');
+  assert.equal(app.view().text, 'Still streaming');
+  await app.send('stop', { tab: 'general' });
+  await app.send('mode', { mode: 'template' });
+  streams.generic.finish();
+  await generic;
+  assert.deepEqual(app.view(), { type: 'settled', mode: 'generic', clearPrompt: true });
+  streams.general.finish();
+  await general;
+  assert.deepEqual(app.view(), { type: 'settled', mode: 'general', clearPrompt: false });
+  await app.send('mode', { mode: 'general' });
+  assert.match(app.view().error, /cancelled/);
+  assert.deepEqual(app.view().turns, []);
+  await app.send('mode', { mode: 'generic' });
+  assert.equal(app.view().turns[0].prompt, 'Draft');
+  assert.equal(app.view().error, undefined);
+  assert.deepEqual(app.view().busyModes, []);
 });
 
 test('no network until connected, no legacy or restricted sessions, no webview access to credentials', async t => {
@@ -188,6 +289,7 @@ test('send requires consent and streams into host-owned conversations, history a
   app.choice = undefined;
   await app.send('send', input);
   assert.ok(!app.calls.some(([name]) => name === 'create'));
+  assert.ok(!app.messages.some(m => m.type === 'submitted'));
   app.choice = 'Include Selection';
   await app.send('send', input);
   assert.equal(app.dialogs.at(-1).options.modal, true);
@@ -196,6 +298,7 @@ test('send requires consent and streams into host-owned conversations, history a
   assert.equal(stream[0], 'stream');
   assert.equal(stream[2], 'session-1');
   assert.equal(stream[3].prompt, 'Question\n\nSelected SPF source:\nSET I1 42');
+  assert.equal(app.messages.at(-3).prompt, stream[3].prompt);
   assert.equal(app.messages.at(-2).text, 'In progress');
   assert.deepEqual(app.view().turns[0].sources, ['manual']);
   await app.send('new');
@@ -221,14 +324,18 @@ test('cancellation and changes of account discard late data', async t => {
   const app = conversation(t);
   await app.connect();
   for (const action of ['stop', 'rotate']) {
-    app.methods.stream = (_mode, _session, _input, update) => {
-      if (action === 'stop') app.send('stop');
-      else app.panel.secretChanged('siasunSpf.apiKey:' + app.url);
+    app.methods.stream = async (_mode, _session, _input, update) => {
+      if (action === 'stop') await app.send('stop');
+      else {
+        await app.send('mode', { mode: 'generic' });
+        app.panel.secretChanged('siasunSpf.apiKey:' + app.url);
+      }
       update('Late data');
       return app.turn;
     };
     await app.send('send', { prompt: 'Question', dialect: 'rc4' });
     assert.equal(app.view().turns.length, 0);
+    assert.deepEqual(app.view().busyModes, []);
     assert.ok(!JSON.stringify(app.messages).includes('Late data'));
     if (action === 'stop') assert.match(app.view().error, /cancelled/);
     else assert.equal(app.view().account, undefined);
@@ -255,6 +362,7 @@ test('analysis requires an explicit source choice and uses the confirmed snapsho
   await app.send('send', input);
   assert.equal(app.calls.at(-1)[1], 'analysis');
   assert.equal(app.calls.at(-1)[3].prompt, app.source.selection);
+  assert.equal(app.messages.find(m => m.type === 'submitted').prompt, app.source.selection);
   assert.ok(!JSON.stringify(app.calls).includes('test.spf'));
   assert.ok(!JSON.stringify(app.messages).includes('// Counter'));
   assert.ok(app.view().turns[0].canCompare);

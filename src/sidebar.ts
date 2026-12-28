@@ -19,19 +19,27 @@ type OpenProgram = (dialect: Dialect, content: string) => Promise<void>;
 type Compare = (source: string, annotated: string) => Promise<void>;
 type Message = Record<string, unknown>;
 
+interface Conversation {
+  mode: Mode;
+  dialect: Dialect;
+  session?: Session;
+  turns: Turn[];
+  sessions: Session[];
+  cursor?: string;
+  pending?: AbortController;
+  submitted?: { prompt?: string; dialect: Dialect };
+  progress?: string;
+  error?: string;
+}
+
 // The webview is a renderer. Credentials, session IDs, cursors and authoritative
 // copies of the responses stay in the extension host.
 export class Sidebar {
   private url?: string;
   private account?: Account;
   private mode: Mode = 'general';
-  private dialect: Dialect;
-  private sessions: Session[] = [];
-  private cursor?: string;
+  private conversations: Partial<Record<Mode, Conversation>> = {};
   private historyOpen = false;
-  private session?: Session;
-  private turns: Turn[] = [];
-  private pending?: AbortController;
 
   constructor(
     private vscode: typeof VSCode,
@@ -40,58 +48,61 @@ export class Sidebar {
     private post: (message: Message) => void,
     private openProgram: OpenProgram,
     private compare: Compare,
-  ) {
-    this.dialect = current().dialect;
+  ) {}
+
+  private get conversation(): Conversation {
+    const mode = this.mode;
+    return this.conversations[mode] ??= { mode, dialect: this.current().dialect, turns: [], sessions: [] };
   }
 
   private available() {
     return modes.filter(m => this.account?.capabilities.includes(m.capability));
   }
 
-  private render(error?: string, clearPrompt = false) {
+  private render(clearPrompt = false) {
     const trusted = this.vscode.workspace.isTrusted;
+    const { dialect, session, turns, sessions, cursor, pending, submitted, progress, error } = this.conversation;
     this.post({
-      type: 'state', trusted, url: this.url, personal: !!this.url && isPublic(this.url),
-      account: this.account, modes: this.available(), mode: this.mode, dialect: this.dialect,
-      historyOpen: this.historyOpen, sessions: this.sessions.map(s => s.title),
-      more: !!this.cursor, title: this.session?.title,
-      turns: this.turns.map(({ id, original, annotated, ...display }) => ({
+      type: 'state', language: this.vscode.env.language, trusted, url: this.url, personal: !!this.url && isPublic(this.url),
+      account: this.account, modes: this.available(), mode: this.mode, dialect,
+      historyOpen: this.historyOpen, sessions: sessions.map(s => s.title),
+      more: !!cursor, title: session?.title,
+      turns: turns.map(({ id, original, annotated, ...display }) => ({
         ...display, canCompare: !!original && !!annotated && display.status === 'Complete',
       })),
-      busy: !!this.pending, error, clearPrompt,
+      busy: !!pending, submitted, progress, error, clearPrompt,
+      busyModes: modes.filter(m => this.conversations[m.id]?.submitted).map(m => m.id),
     });
   }
 
-  private clearSession() {
-    this.session = undefined;
-    this.turns = [];
-    this.historyOpen = false;
-    this.dialect = this.current().dialect;
+  private clearSession(conversation: Conversation) {
+    conversation.session = undefined;
+    conversation.turns = [];
+    conversation.error = undefined;
+    conversation.dialect = this.current().dialect;
   }
 
-  private select(mode: Mode) {
-    this.mode = mode;
-    this.sessions = [];
-    this.cursor = undefined;
-    this.clearSession();
+  private clearAccount() {
+    for (const conversation of Object.values(this.conversations)) conversation.pending?.abort();
+    this.account = undefined;
+    this.conversations = {};
+    this.mode = 'general';
+    this.historyOpen = false;
   }
 
   dispose() {
-    this.pending?.abort();
-    this.pending = undefined;
+    this.clearAccount();
+    this.url = undefined;
   }
 
   reset() {
     this.dispose();
-    this.select('general');
-    this.account = undefined;
-    this.url = undefined;
     try {
       if (this.vscode.workspace.isTrusted) this.url = configuredBase(this.vscode.workspace);
-      this.render(undefined, true);
     } catch (error) {
-      this.render(String(error), true);
+      this.conversation.error = String(error);
     }
+    this.render(true);
   }
 
   secretChanged(key: string) {
@@ -107,8 +118,13 @@ export class Sidebar {
       else this.reset();
       return;
     }
-    if (action === 'stop') this.pending?.abort();
-    if (this.pending || !this.vscode.workspace.isTrusted) return;
+    if (!this.vscode.workspace.isTrusted) return;
+    if (this.account && data.tab !== undefined && data.tab !== this.mode) return;
+    const conversation = this.conversation;
+    if (action === 'stop') return conversation.pending?.abort();
+    // Only confirmed sends may run in the background. Keep prompts, pickers
+    // and history operations attached to their visible tab until they finish.
+    if (conversation.pending && !(action === 'mode' && conversation.submitted)) return;
     const { commands, workspace } = this.vscode;
     try {
       if (action === 'settings') {
@@ -126,22 +142,26 @@ export class Sidebar {
       if (!this.account) return;
       if (action === 'mode') {
         const selected = this.available().find(m => m.id === data.mode);
-        if (selected) this.select(selected.id);
-        return this.render(undefined, true);
+        if (!selected || selected.id === this.mode) return;
+        this.mode = selected.id;
+        this.historyOpen = false;
+        return this.render();
       }
       if (!this.available().some(m => m.id === this.mode)) return;
       if (action === 'new') {
-        this.clearSession();
-        return this.render(undefined, true);
+        this.clearSession(conversation);
+        this.historyOpen = false;
+        return this.render(true);
       }
       if (action === 'closeHistory') {
         this.historyOpen = false;
+        conversation.error = undefined;
         return this.render();
       }
       if (action === 'compare' && !this.historyOpen && this.mode === 'analysis') {
         const { index } = data;
         if (typeof index !== 'number' || !Number.isInteger(index)) return;
-        const turn = this.turns[index];
+        const turn = conversation.turns[index];
         if (turn?.status === 'Complete' && turn.original && turn.annotated) {
           await this.compare(turn.original, turn.annotated);
         }
@@ -151,7 +171,7 @@ export class Sidebar {
         const { index, program } = data;
         if (typeof index !== 'number' || typeof program !== 'number' ||
             !Number.isInteger(index) || !Number.isInteger(program)) return;
-        const turn = this.turns[index];
+        const turn = conversation.turns[index];
         if (turn?.status !== 'Complete' || (this.mode !== 'generic' && this.mode !== 'template')) return;
         // Only WorkspaceClient can produce a validated program. Never trust source supplied by the view.
         const draft = turn.programs[program];
@@ -165,44 +185,49 @@ export class Sidebar {
         await this.request(url, data);
       }
     } catch (error) {
-      this.render(error instanceof Error ? error.message : 'SPF assistance failed.');
+      conversation.error = error instanceof Error ? error.message : 'SPF assistance failed.';
+      if (this.conversations[this.mode] === conversation) this.render();
     }
   }
 
   private async request(url: string, data: Message) {
-    const controller = this.pending = new AbortController();
+    const connecting = data.action === 'connect';
+    if (connecting) this.clearAccount();
+    const conversation = this.conversation;
+    const controller = conversation.pending = new AbortController();
+    conversation.error = undefined;
     const { signal } = controller;
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 180_000);
     let clearPrompt = false;
-    let error: string | undefined;
     try {
-      if (data.action === 'connect') {
-        this.account = undefined;
-        this.select('general');
-      }
-      this.render();
+      this.render(connecting);
       const token = await this.secrets.get(secretId(url));
       signal.throwIfAborted();
       if (!token) throw new Error('Set a personal access token before connecting.');
-      if (data.action === 'connect') {
+      if (connecting) {
         const account = await getAccount(url, token, signal);
         signal.throwIfAborted();
         this.account = account;
-        this.select(this.available()[0]?.id ?? 'general');
+        const available = this.available();
+        this.mode = available.find(m => m.id === data.mode)?.id ?? available[0]?.id ?? 'general';
       } else {
         const client = new WorkspaceClient(url, token, signal);
-        clearPrompt = await this.perform(client, url, data, signal);
+        clearPrompt = await this.perform(conversation, client, url, data, signal);
       }
     } catch (reason) {
-      error = reason instanceof Error ? reason.message : 'SPF request failed.';
+      conversation.error = reason instanceof Error ? reason.message : 'SPF request failed.';
     } finally {
       clearTimeout(timer);
       // Changing the endpoint, rotating the secret or disposing the view invalidates this entire operation.
-      if (this.pending === controller) {
-        this.pending = undefined;
-        if (signal.aborted) error = timedOut ? 'Request timed out after three minutes.' : 'Request cancelled.';
-        this.render(error, clearPrompt);
+      const { mode } = conversation;
+      if (this.conversations[mode] === conversation) {
+        conversation.pending = undefined;
+        conversation.submitted = undefined;
+        conversation.progress = undefined;
+        if (signal.aborted) conversation.error = timedOut ? 'Request timed out after three minutes.' : 'Request cancelled.';
+        if (connecting || this.mode === mode) this.render(clearPrompt);
+        else this.post({ type: 'settled', mode, clearPrompt });
       }
     }
   }
@@ -234,13 +259,15 @@ export class Sidebar {
     };
   }
 
-  private async prepare(client: WorkspaceClient, url: string, data: Message, signal: AbortSignal) {
-    const last = this.turns.at(-1);
-    const pending = this.mode === 'template' && last?.status === 'AwaitingSelection' ? last : undefined;
+  private async prepare(
+    conversation: Conversation, client: WorkspaceClient, url: string, data: Message, signal: AbortSignal,
+  ) {
+    const last = conversation.turns.at(-1);
+    const pending = conversation.mode === 'template' && last?.status === 'AwaitingSelection' ? last : undefined;
     const dialect = pending?.dialect ?? data.dialect;
     const prompt = pending?.prompt ?? data.prompt;
     if (dialect !== 'rc4' && dialect !== 'rc5') return;
-    if (this.mode === 'analysis') return this.confirmAnalysis(url, dialect);
+    if (conversation.mode === 'analysis') return this.confirmAnalysis(url, dialect);
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > maxInput) {
       throw new Error('Enter 1–32,000 characters.');
     }
@@ -248,7 +275,7 @@ export class Sidebar {
     signal.throwIfAborted();
     if (!input) return;
     let category: string | undefined;
-    if (this.mode === 'template') {
+    if (conversation.mode === 'template') {
       const labels = await client.categories(dialect);
       signal.throwIfAborted();
       const items = Object.entries(labels)
@@ -265,26 +292,29 @@ export class Sidebar {
     return { prompt: input, dialect, category, turnId: pending?.id, title: prompt.trim().slice(0, 60) } as const;
   }
 
-  private async perform(client: WorkspaceClient, url: string, data: Message, signal: AbortSignal) {
+  private async perform(
+    conversation: Conversation, client: WorkspaceClient, url: string, data: Message, signal: AbortSignal,
+  ) {
     const { action, index } = data;
+    const { mode } = conversation;
     if (action === 'history' || action === 'more') {
-      if (action === 'more' && !this.cursor) return false;
-      const page = await client.history(this.mode, action === 'more' ? this.cursor : undefined);
+      if (action === 'more' && (!this.historyOpen || !conversation.cursor)) return false;
+      const page = await client.history(mode, action === 'more' ? conversation.cursor : undefined);
       signal.throwIfAborted();
-      this.sessions = action === 'more' ? this.sessions.concat(page.sessions) : page.sessions;
-      this.cursor = page.nextCursor;
+      conversation.sessions = action === 'more' ? conversation.sessions.concat(page.sessions) : page.sessions;
+      conversation.cursor = page.nextCursor;
       this.historyOpen = true;
     }
     if (action === 'load' || action === 'delete') {
       if (!this.historyOpen || typeof index !== 'number' || !Number.isInteger(index)) return false;
-      const item = this.sessions[index];
+      const item = conversation.sessions[index];
       if (!item) return false;
       if (action === 'load') {
-        const turns = await client.read(this.mode, item.id);
+        const turns = await client.read(mode, item.id);
         signal.throwIfAborted();
-        this.turns = turns;
-        this.dialect = turns.at(-1)?.dialect ?? this.current().dialect;
-        this.session = item;
+        conversation.turns = turns;
+        conversation.dialect = turns.at(-1)?.dialect ?? this.current().dialect;
+        conversation.session = item;
         this.historyOpen = false;
         return true;
       }
@@ -292,35 +322,38 @@ export class Sidebar {
         { modal: true, detail: item.title }, 'Delete');
       signal.throwIfAborted();
       if (confirm === 'Delete') {
-        await client.remove(this.mode, item.id);
+        await client.remove(mode, item.id);
         signal.throwIfAborted();
-        this.sessions.splice(index, 1);
-        if (this.session?.id === item.id) {
-          this.clearSession();
-          this.historyOpen = true;
+        conversation.sessions.splice(index, 1);
+        if (conversation.session?.id === item.id) {
+          this.clearSession(conversation);
           return true;
         }
       }
     }
     if (action === 'send' && !this.historyOpen) {
-      const input = await this.prepare(client, url, data, signal);
+      const input = await this.prepare(conversation, client, url, data, signal);
       signal.throwIfAborted();
       if (!input) return false;
       const { title, ...request } = input;
-      this.dialect = request.dialect;
-      if (!this.session) {
-        const session = await client.create(this.mode, title);
+      conversation.dialect = request.dialect;
+      conversation.submitted = { dialect: request.dialect, prompt: request.turnId ? undefined : request.prompt };
+      this.post({ type: 'submitted', mode, ...conversation.submitted });
+      if (!conversation.session) {
+        const session = await client.create(mode, title);
         signal.throwIfAborted();
-        this.session = session;
+        conversation.session = session;
       }
-      const turn = await client.stream(this.mode, this.session.id, {
+      const turn = await client.stream(mode, conversation.session.id, {
         ...request, language: this.vscode.env.language.startsWith('zh') ? 'zh' : 'en',
       }, text => {
-        if (!signal.aborted) this.post({ type: 'progress', text });
+        if (signal.aborted) return;
+        conversation.progress = text;
+        if (this.mode === mode) this.post({ type: 'progress', text });
       });
       signal.throwIfAborted();
-      if (request.turnId) this.turns.pop();
-      this.turns.push(turn);
+      if (request.turnId) conversation.turns.pop();
+      conversation.turns.push(turn);
       return true;
     }
     return false;

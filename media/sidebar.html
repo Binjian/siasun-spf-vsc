@@ -9,11 +9,71 @@
   <script defer nonce="{{nonce}}" src="{{js}}"></script>
 </head>
 <body>
-  <header>
-    <details id="service" open>
-      <summary id="account">Connection</summary>
-      <div id="endpoint" class="muted"></div>
-      <div id="details"></div>
+  <header id="tools" hidden>
+    <button class="icon" id="history" aria-controls="saved">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3.5 10A9 9 0 1 1 5 18M12 7v5l3 2"/></svg>
+    </button>
+    <button class="icon" id="closeHistory" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+    </button>
+    <h1 id="title"></h1>
+    <button class="icon" id="new">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+    </button>
+  </header>
+  <main id="content" tabindex="0" role="tabpanel">
+    <section id="intro" hidden>
+      <svg class="robot" viewBox="0 0 112 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="shell" x2=".5" y2="1">
+            <stop stop-color="#fff"/><stop offset=".55" stop-color="#dfedf8"/><stop offset="1" stop-color="#92b4d2"/>
+          </linearGradient>
+          <linearGradient id="visor" x2="1" y2="1">
+            <stop stop-color="#234e70"/><stop offset="1" stop-color="#0a203b"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="55" cy="94" rx="23" ry="3" fill="#7396af" opacity=".22"/>
+        <path fill="#53abd9" d="m15 24 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM92 6l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/>
+        <g transform="rotate(-6 55 48)" fill="url(#shell)" stroke="#8faeca">
+          <rect x="26" y="61" width="11" height="24" rx="6" transform="rotate(22 31 73)"/>
+          <rect x="78" y="54" width="11" height="25" rx="6" transform="rotate(37 84 66)"/>
+          <rect x="37" y="55" width="36" height="34" rx="16"/>
+          <path d="M47 71l-4 4 4 4m12-8 4 4-4 4m-4-10-4 12" fill="none" stroke="#346593" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M55 17V9" stroke-width="3"/>
+          <circle cx="55" cy="7" r="4" fill="#62d5ec"/>
+          <rect x="20" y="32" width="70" height="18" rx="8"/>
+          <rect x="25" y="15" width="60" height="48" rx="20"/>
+          <rect x="31" y="22" width="48" height="33" rx="14" fill="url(#visor)" stroke-width="2"/>
+          <path d="M44 34v6m22-6v6" stroke="#8defff" stroke-width="5" stroke-linecap="round"/>
+          <path d="M51 44q4 4 8 0" fill="none" stroke="#8defff" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <h2 id="greeting"></h2>
+      <p id="hint" class="muted"></p>
+      <div id="suggestions"></div>
+    </section>
+    <section id="saved" hidden>
+      <h2 id="historyTitle"></h2>
+      <div id="sessions"></div>
+      <button id="more" hidden></button>
+    </section>
+    <section id="conversation" hidden>
+      <div id="turns"></div>
+      <article id="preview" hidden>
+        <div id="submitted"></div>
+        <h3 id="streamTitle"></h3>
+        <div id="progress" class="message"></div>
+      </article>
+    </section>
+  </main>
+  <footer>
+    <button id="latest" hidden></button>
+    <div id="error" role="alert" hidden></div>
+    <details id="service" hidden>
+      <summary><span id="account"></span></summary>
+      <div id="welcome" class="muted"></div>
+      <div id="endpoint"></div>
+      <div id="details" class="muted"></div>
       <div id="controls">
         <div class="row">
           <button id="settings">Backend URL</button>
@@ -27,54 +87,29 @@
         </div>
       </div>
     </details>
-    <nav id="tools" hidden>
+    <div id="tabs" role="tablist" aria-label="Assistant mode" hidden>
+      <button id="tab-general" data-mode="general" role="tab" aria-controls="content">Knowledge</button>
+      <button id="tab-generic" data-mode="generic" role="tab" aria-controls="content">Coding</button>
+      <button id="tab-template" data-mode="template" role="tab" aria-controls="content">Template</button>
+      <button id="tab-analysis" data-mode="analysis" role="tab" aria-controls="content">Analysis</button>
+    </div>
+    <form id="compose" hidden>
+      <textarea rows="2" id="prompt" maxlength="32000" aria-label="Prompt" aria-describedby="count"></textarea>
       <div class="row">
-        <select id="mode" aria-label="Assistant mode"></select>
         <select id="dialect" aria-label="Controller dialect">
           <option value="rc5">RC5</option>
           <option value="rc4">RC4</option>
         </select>
-      </div>
-      <div class="row">
-        <button id="new">+ New</button>
-        <button id="history">History</button>
-        <button id="closeHistory" hidden>Back</button>
-      </div>
-    </nav>
-  </header>
-  <main id="content" tabindex="0" aria-label="Conversation">
-    <section id="intro">
-      <h2>SPF Assistant</h2>
-      <p id="welcome"></p>
-      <p class="muted">Local diagnostics, formatting and completions work offline.</p>
-    </section>
-    <section id="saved" hidden>
-      <h2>Saved conversations</h2>
-      <div id="sessions"></div>
-      <button id="more" hidden>Load more</button>
-    </section>
-    <section id="conversation" hidden>
-      <h2 id="title"></h2>
-      <div id="turns"></div>
-      <article id="preview" hidden>
-        <h3>In progress · Unverified</h3>
-        <div id="progress" class="message"></div>
-      </article>
-    </section>
-  </main>
-  <footer>
-    <div id="error" role="alert" hidden></div>
-    <div class="row">
-      <div id="status" role="status"></div>
-      <button id="stop" hidden>Stop</button>
-    </div>
-    <form id="compose" hidden>
-      <textarea rows="3" id="prompt" maxlength="32000" aria-label="Prompt" placeholder="Ask about SIASUN SPF…"></textarea>
-      <div class="row">
-        <small class="muted">Review before sharing</small>
-        <button class="primary" id="send" type="submit" title="Ctrl+Enter or ⌘+Enter">Send</button>
+        <small class="muted" id="count"></small>
+        <span id="status" role="status" hidden></span>
+        <button id="stop" type="button" class="primary" hidden>Stop</button>
+        <button class="primary" id="send" type="submit">
+          <span id="sendLabel"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+        </button>
       </div>
     </form>
+    <small class="muted" id="notice"></small>
   </footer>
 </body>
 </html>

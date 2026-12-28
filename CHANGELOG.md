@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Switch between Knowledge, Coding, Template and Analysis above the message box. Each tab keeps its own draft, controller choice and conversation while replies continue in the background.
+- Use the sidebar in English or Simplified Chinese according to the VS Code display language.
+
 ## 0.3.2
 
 - Open `.txt` and `.TXT` files as SPF source in VS Code and the bundled Emacs and Neovim configurations.
