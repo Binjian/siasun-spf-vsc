@@ -51,23 +51,21 @@ END
 
 确认状态栏里的控制器版本后，运行 **格式化文档（Format Document）**，或选中几行代码并运行 **格式化选定内容（Format Selection）**。
 
-格式化工具根据当前语法调整缩进和空格。例如，RC5 中的 `I[1]=I[1]+1` 会变为 `I[1] = I[1] + 1`，RC4 运动参数则保留 `VJ=20` 这样的紧凑写法。
+VS Code 默认对 SPF 文件使用**每级四个空格**，关闭自动检测缩进。即使原文件混用了制表符和空格，格式化和代码片段也会使用相同的缩进设置。若项目有其他约定，可在 `[siasun-spf]` 中调整 `editor.tabSize` 和 `editor.insertSpaces`。
+
+格式化会清理指令行尾的空格，统一运算符、括号和下标的间距。例如，RC5 中的 `I [ 1 ]=( I[2]+1 )*-2` 会变为 `I[1] = (I[2] + 1) * -2`。RC4 运动参数保留 `VJ=20` 这样的紧凑写法。
 
 RC5 程序中，第一个 `LABEL` 之前的初始化语句、顶层标签和 `END` 都顶格书写。标签下的指令和注释缩进一级，直到同一代码块中的下一个标签或该块结束。单行 `IF … : GOTO` 不增加缩进。
 
 格式化会保留注释、字符串、换行符和指令段以外的作业数据。如果文件有语法错误、超出分析长度限制、解析超时，或格式化前后的解析结果不同，扩展会保留原文。
 
-如需在保存 SPF 文件时自动格式化，请将以下配置合并到 VS Code 的 `settings.json` 中，并按项目要求调整缩进。
+如需在保存 SPF 文件时自动格式化，请将以下配置合并到 VS Code 的 `settings.json` 中。
 
 ```json
 {
-  "siasunSpf.dialect": "rc5",
-  "siasunSpf.diagnostics": true,
   "[siasun-spf]": {
     "editor.defaultFormatter": "robot-tools.siasun-spf",
-    "editor.formatOnSave": true,
-    "editor.insertSpaces": true,
-    "editor.tabSize": 4
+    "editor.formatOnSave": true
   }
 }
 ```
@@ -193,23 +191,23 @@ Set `siasunSpf.diagnostics` to `false` to disable Problems entries. Local analys
 
 ### Formatting
 
-Check the dialect in the status bar, then run **Format Document** or select lines and run **Format Selection**. The formatter indents blocks and adjusts spacing where the dialect permits it. For example, RC5 `I[1]=I[1]+1` becomes `I[1] = I[1] + 1`. RC4 motion parameters keep their compact form, such as `VJ=20`.
+Check the dialect in the status bar, then run **Format Document** or select lines and run **Format Selection**.
+
+SPF files default to **four spaces per level** in VS Code. Automatic indentation detection is off so that formatting and snippets use the same settings even in files with mixed indentation. To use a different width or tabs, set `editor.tabSize` and `editor.insertSpaces` under `[siasun-spf]`.
+
+The formatter trims trailing whitespace on instructions and normalizes spacing around operators, parentheses and subscripts. For example, RC5 `I [ 1 ]=( I[2]+1 )*-2` becomes `I[1] = (I[2] + 1) * -2`. RC4 motion parameters keep their compact form, such as `VJ=20`.
 
 In RC5, setup lines before the first `LABEL` stay flush left. Instructions and comments under a label indent one level until the next label in the same block or the end of the block. Top-level labels and `END` stay flush left. A single-line `IF … : GOTO` adds no extra indentation.
 
 The formatter preserves comments, strings, line endings and job data outside the instruction section. It skips files with syntax errors, files over the analysis limit and jobs that time out. It also skips edits if the revised instructions parse differently.
 
-To opt into formatting on save for SPF files, add these entries to your VS Code `settings.json`. Adjust the tab settings to match your project.
+To opt into formatting on save for SPF files, add these entries to your VS Code `settings.json`.
 
 ```json
 {
-  "siasunSpf.dialect": "rc5",
-  "siasunSpf.diagnostics": true,
   "[siasun-spf]": {
     "editor.defaultFormatter": "robot-tools.siasun-spf",
-    "editor.formatOnSave": true,
-    "editor.insertSpaces": true,
-    "editor.tabSize": 4
+    "editor.formatOnSave": true
   }
 }
 ```

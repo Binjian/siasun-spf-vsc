@@ -16,8 +16,9 @@ function expand(snippet) {
     return value;
   });
   assert.doesNotMatch(code, /\$/);
-  assert.equal(snippetExample(snippet), code);
-  return code;
+  const example = code.replaceAll('\t', '    ');
+  assert.equal(snippetExample(snippet), example);
+  return example;
 }
 
 for (const dialect of ['rc4', 'rc5']) {
@@ -34,6 +35,20 @@ for (const dialect of ['rc4', 'rc5']) {
     assert.equal(find('ACC').snippet, undefined);
   });
 }
+
+test('SPF defaults and block completions use one four-space indent', () => {
+  const settings = require('../package.json').contributes.configurationDefaults['[siasun-spf]'];
+  assert.equal(settings['editor.detectIndentation'], false);
+  assert.equal(settings['editor.insertSpaces'], true);
+  assert.equal(settings['editor.tabSize'], 4);
+  for (const dialect of ['rc4', 'rc5']) {
+    for (const { label, snippet } of catalog(dialect)) {
+      if (!snippet?.includes('\n') || label === 'PROGRAM') continue;
+      assert.match(snippet, /\n\t\S/, 'Use an editor-relative indent in ' + label);
+      assert.match(snippetExample(snippet), /\n    \S/);
+    }
+  }
+});
 
 test('ordinary moves, I/O and loop forms stay specific to each dialect', () => {
   const snippets = dialect => Object.fromEntries(

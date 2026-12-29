@@ -48,12 +48,12 @@ const rc5: Entry[] = [
     snippet: 'WAIT ${1:DI[1]} = ${2:1} T = ${3:1}' },
   { label: 'DELAY', description: 'Dwell for the specified interval T.', snippet: 'DELAY T = ${1:1}' },
   { label: 'IF', description: 'Run a conditional block. A single action can follow a colon on the IF line.',
-    snippet: 'IF ${1:I[1] == 1}\n  ${2:// Add instructions here}\nENDIF' },
+    snippet: 'IF ${1:I[1] == 1}\n\t${2:// Add instructions here}\nENDIF' },
   { label: 'FOR', description: 'Repeat a block using an integer counter, continuation test and step.',
-    snippet: 'FOR I[${1:1}] = ${2:1} I[$1] <= ${3:3} STEP ${4:1}\n  ${5:// Add instructions here}\nENDFOR' },
+    snippet: 'FOR I[${1:1}] = ${2:1} I[$1] <= ${3:3} STEP ${4:1}\n\t${5:// Add instructions here}\nENDFOR' },
   { label: 'ENDFOR', description: 'Close a counted loop.', snippet: 'ENDFOR' },
   { label: 'WHILE', description: 'Repeat the block while the condition holds.',
-    snippet: 'WHILE I[${1:1}] < ${2:3}\n  I[$1] = I[$1] + ${3:1}\nENDWHILE' },
+    snippet: 'WHILE I[${1:1}] < ${2:3}\n\tI[$1] = I[$1] + ${3:1}\nENDWHILE' },
   { label: 'ENDWHILE', description: 'Close a WHILE loop.', snippet: 'ENDWHILE' },
   { label: 'LABEL', description: 'Define a quoted jump target in this job.', snippet: 'LABEL "${1:ready}"' },
   { label: 'GOTO', description: 'Jump to a quoted label in this job.', snippet: 'GOTO "${1:ready}"' },
@@ -86,9 +86,9 @@ const rc4: Entry[] = [
     snippet: 'WAIT IN#${1:1}=${2:ON} T=${3:1}' },
   { label: 'DELAY', description: 'Dwell for T seconds.', snippet: 'DELAY T=${1:1}' },
   { label: 'IF', description: 'Open an IF THEN block. A short branch uses IF IN#1=ON L10.',
-    snippet: 'IF THEN ${1:I1=1}\n  ${2:// Add instructions here}\nENDIF' },
+    snippet: 'IF THEN ${1:I1=1}\n\t${2:// Add instructions here}\nENDIF' },
   { label: 'WHILE', description: 'Branch to a label while the condition holds.',
-    snippet: 'WHILE ${1:I1 < 3} L${2:10}' },
+    snippet: 'WHILE ${1:I1<3} L${2:10}' },
   { label: 'LABEL', description: 'Define a numeric jump target using the short L form.', snippet: 'L${1:10}' },
   { label: 'GOTO', description: 'Jump to a local label.', snippet: 'GOTO L${1:10}' },
   { label: 'CALL', description: 'Call a job by its identifier.', snippet: 'CALL ${1:job}' },
@@ -103,12 +103,13 @@ export function catalog(dialect: Dialect): readonly Entry[] {
   return dialect === 'rc4' ? rc4 : rc5;
 }
 
-// The catalog uses numbered placeholders and mirrored tab stops only.
+// Snippet clients expand tabs using the editor settings. Plain text and
+// hover examples use the SPF default of four spaces per level.
 export function snippetExample(snippet: string): string {
   const defaults = new Map<string, string>();
   return snippet.replace(/\$\{(\d+):([^}]+)\}|\$(\d+)/g, (_, index, value, mirror) => {
     if (mirror) return defaults.get(mirror) ?? '';
     defaults.set(index, value);
     return value;
-  });
+  }).replaceAll('\t', '    ');
 }

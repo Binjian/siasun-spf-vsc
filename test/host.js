@@ -113,11 +113,20 @@ exports.run = async function run() {
   assert.ok(await doc.save());
   assert.equal(text(doc), 'NOP\nI[1]=1\nEND');
   const settings = vscode.workspace.getConfiguration('editor', doc);
+  assert.equal(settings.get('detectIndentation'), false);
+  assert.equal(editor.options.tabSize, 4);
+  assert.equal(editor.options.insertSpaces, true);
+  const completions = await execute('vscode.executeCompletionItemProvider', uri, new vscode.Position(1, 0));
+  const loop = completions.items.find(item => (item.label.label ?? item.label) === 'WHILE');
+  assert.ok(await editor.insertSnippet(loop.insertText, doc.lineAt(1).range));
+  assert.equal(text(doc), 'NOP\nWHILE I[1] < 3\n    I[1] = I[1] + 1\nENDWHILE\nEND');
+  await execute('leaveSnippet');
   await settings.update('defaultFormatter', 'robot-tools.siasun-spf', target, true);
   await settings.update('formatOnSave', true, target, true);
-  await replace(editor, 'NOP\nI[1]=2\nEND');
+  await replace(editor, 'NOP\nLABEL "start"\n  IF I[1] == 0\n\tI [ 1 ]=( 2+3 )*4  \nENDIF\nEND');
   assert.ok(await doc.save());
-  assert.equal(fs.readFileSync(uri.fsPath, 'utf8').replaceAll('\r\n', '\n'), 'NOP\nI[1] = 2\nEND');
+  assert.equal(fs.readFileSync(uri.fsPath, 'utf8').replaceAll('\r\n', '\n'),
+    'NOP\nLABEL "start"\n    IF I[1] == 0\n        I[1] = (2 + 3) * 4\n    ENDIF\nEND');
 
   await replace(editor, rc5);
   await config.update('dialect', 'rc4', target);
