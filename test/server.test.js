@@ -103,6 +103,11 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   await rpc.sendNotification('workspace/didChangeConfiguration', { settings: null });
   assert.deepEqual((await cleared).diagnostics, []);
   const options = { tabSize: 2, insertSpaces: true };
+  const snapshot = { uri: modern, version: 2 };
+  const prepare = params => rpc.sendRequest('siasunSpf/prepareDocument', { ...snapshot, ...params });
+  assert.deepEqual(await prepare({}), { dialect: 'rc5', edits: [] });
+  assert.deepEqual((await prepare({ options })).edits.map(edit => edit.newText), [' ', ' ']);
+  assert.equal(await prepare({ version: 1, options }), null);
   const edits = await request('formatting', { options });
   const doc = TextDocument.create(modern, 'siasun-spf', 2, text.replace('END', 'LABEL "a🤖"\r\nEND'));
   assert.equal(TextDocument.applyEdits(doc, edits), doc.getText().replace('I[1]=0', 'I[1] = 0'));
@@ -119,6 +124,9 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.deepEqual(recovered, [{
     range: { start: { line: 1, character: 4 }, end: { line: 1, character: 7 } }, newText: ' ',
   }]);
+  const rewrite = version => rpc.sendRequest('siasunSpf/rewriteDialect', { uri: legacy, version, from: 'rc4', options });
+  assert.equal(await rewrite(0), null);
+  assert.equal((await rewrite(1))[0].newText, 'NOP\nMOVJ P[1] V = 20 ACC = 50 FINE\nEND');
 
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');

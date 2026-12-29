@@ -2,26 +2,60 @@ import * as vscode from 'vscode';
 import { DidChangeConfigurationNotification, LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import { registerAssistant } from './assistant';
 import { catalog, Dialect } from './catalog';
+import type { Edit, FormatOptions } from './formatter';
 import { registerSidebar } from './sidebar';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
+interface FileState {
+  dialect?: Dialect;
+  assumed?: boolean;
+  opening?: Promise<void>;
+  pendingFormat?: { version: number; edits: Edit[] };
+}
+
 let client: LanguageClient | undefined;
 
 function settings(doc?: Document) {
   return vscode.workspace.getConfiguration('siasunSpf', doc?.uri);
 }
 
+function configuredDialect(doc?: Document): Dialect {
+  return settings(doc).get('dialect') === 'rc4' ? 'rc4' : 'rc5';
+}
+
+function formatOptions(doc: Document): FormatOptions {
+  const options = vscode.window.visibleTextEditors.find(editor => editor.document === doc)?.options;
+  const config = vscode.workspace.getConfiguration('editor', doc);
+  return {
+    insertSpaces: typeof options?.insertSpaces === 'boolean' ? options.insertSpaces : config.get('insertSpaces', true),
+    tabSize: typeof options?.tabSize === 'number' ? options.tabSize : config.get('tabSize', 4),
+  };
+}
+
+async function applyEdits(editor: vscode.TextEditor, edits: Edit[]) {
+  const doc = editor.document;
+  try {
+    return await editor.edit(builder => {
+      for (const { start, end, newText } of edits) {
+        builder.replace(new vscode.Range(doc.positionAt(start), doc.positionAt(end)), newText);
+      }
+    });
+  } catch {
+    // VS Code may have closed the editor while keeping the document open.
+    return false;
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext) {
   const { commands, workspace, window } = vscode;
-  const overrides = new WeakMap<Document, Dialect>();
+  const files = new WeakMap<Document, FileState>();
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = 'siasunSpf.selectDialect';
   status.name = 'SIASUN SPF dialect';
-  status.tooltip = 'Select the controller dialect for this file';
 
   function dialect(doc?: Document): Dialect {
-    return (doc && overrides.get(doc)) ?? (settings(doc).get('dialect') === 'rc4' ? 'rc4' : 'rc5');
+    return (doc && files.get(doc)?.dialect) ?? configuredDialect(doc);
   }
 
   function current() {
@@ -32,51 +66,122 @@ export async function activate(context: vscode.ExtensionContext) {
   function updateStatus() {
     const editor = current();
     if (!editor) return status.hide();
-    status.text = 'SPF ' + dialect(editor.document).toUpperCase();
+    const fallback = files.get(editor.document)?.assumed;
+    status.text = 'SPF ' + dialect(editor.document).toUpperCase() + (fallback ? ' (assumed)' : '');
+    status.tooltip = fallback
+      ? 'Could not determine the SPF dialect. Using RC5. Click to select RC4 or RC5 for this file.'
+      : 'Select the controller dialect for this file';
     status.show();
   }
 
-  client = new LanguageClient(language, 'SIASUN SPF', {
+  // VS Code can load a document before showing it, including during activation.
+  // Never dirty a background document or apply a delayed edit over new text.
+  async function formatOnShow(editor: vscode.TextEditor) {
+    const doc = editor.document;
+    const file = files.get(doc);
+    if (!file?.pendingFormat) return;
+    const pending = file.pendingFormat;
+    delete file.pendingFormat;
+    if (!doc.isClosed && doc.version === pending.version && settings(doc).get('autoFormatOnOpen', true)) {
+      await applyEdits(editor, pending.edits);
+    }
+  }
+
+  async function prepare(doc: Document, file: FileState, version: number) {
+    if (doc.isClosed || doc.languageId !== language) return;
+    const options = settings(doc).get('autoFormatOnOpen', true) &&
+      workspace.fs.isWritableFileSystem(doc.uri.scheme) !== false ? formatOptions(doc) : undefined;
+    const result = await lsp.sendRequest<{ dialect?: Dialect; edits: Edit[] } | null>(
+      'siasunSpf/prepareDocument', { uri: doc.uri.toString(), version, options });
+    if (doc.isClosed || files.get(doc) !== file) return;
+    file.dialect = result?.dialect ?? 'rc5';
+    file.assumed = !result?.dialect;
+    updateStatus();
+    if (result?.edits.length && doc.version === version) {
+      file.pendingFormat = { version, edits: result.edits };
+      const editor = window.visibleTextEditors.find(e => e.document === doc);
+      if (editor) await formatOnShow(editor);
+    }
+  }
+
+  const lsp = new LanguageClient(language, 'SIASUN SPF', {
     module: context.asAbsolutePath('out/server.js'),
     transport: TransportKind.stdio,
   }, {
     documentSelector: [{ language }],
     middleware: {
+      didOpen(doc, next) {
+        const sent = next(doc);
+        if (!doc.isUntitled && /\.(?:spf|txt)$/i.test(doc.uri.path) && !files.has(doc)) {
+          const version = doc.version;
+          const file: FileState = {};
+          file.opening = sent.then(() => prepare(doc, file, version)).catch(error => {
+            lsp.error('Could not prepare the SPF document.', error);
+          });
+          files.set(doc, file);
+        }
+        return sent;
+      },
       workspace: {
         // Only the effective per-document language settings cross the LSP boundary.
-        configuration: ({ items }) => items.map(({ section, scopeUri }) => {
+        configuration: ({ items }) => Promise.all(items.map(async ({ section, scopeUri }) => {
           if (section !== 'siasunSpf') return null;
           const doc = workspace.textDocuments.find(d => d.uri.toString() === scopeUri);
+          if (doc) await files.get(doc)?.opening;
           return { dialect: dialect(doc), diagnostics: settings(doc).get('diagnostics', true) };
-        }),
+        })),
       },
     },
   });
 
   async function refreshSettings() {
     updateStatus();
-    if (client?.isRunning()) {
-      await client.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+    if (lsp.isRunning()) {
+      await lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
     }
   }
 
-  async function selectDialect() {
-    const doc = current()?.document;
-    if (!doc) return;
-    const choice = await window.showQuickPick([
+  async function selectDialect(requested?: unknown) {
+    const editor = current();
+    if (!editor) return;
+    const doc = editor.document;
+    const choices = [
       { label: 'RC5', description: 'P[1], V, DO[1]', value: 'rc5' as const },
       { label: 'RC4', description: 'P1, VJ or VL, OT#1', value: 'rc4' as const },
-      { label: 'Use configured default', description: 'siasunSpf.dialect', value: undefined },
-    ], { title: 'SIASUN SPF dialect for this file until closed' });
-    if (!choice || doc.isClosed) return;
-    if (choice.value) overrides.set(doc, choice.value);
-    else overrides.delete(doc);
+      { label: 'Use configured default', description: 'siasunSpf.dialect', value: 'default' as const },
+    ];
+    const choice = choices.find(item => item.value === requested) ?? await window.showQuickPick(choices, {
+      title: 'SIASUN SPF dialect for this file until closed',
+      placeHolder: settings(doc).get('autoRewriteOnDialectChange', true)
+        ? 'Switching dialects will rewrite supported instructions in this file.' : undefined,
+    });
+    if (!choice) return;
+    await files.get(doc)?.opening;
+    if (doc.isClosed || doc.languageId !== language) return;
+    const from = dialect(doc);
+    const to = choice.value === 'default' ? configuredDialect(doc) : choice.value;
+    if (from !== to && settings(doc).get('autoRewriteOnDialectChange', true) && doc.getText().trim()) {
+      const version = doc.version;
+      const edits = await lsp.sendRequest<Edit[] | null>('siasunSpf/rewriteDialect',
+        { uri: doc.uri.toString(), version, from, options: formatOptions(doc) });
+      if (doc.isClosed || doc.languageId !== language || dialect(doc) !== from) return;
+      if (doc.version !== version) {
+        void window.showWarningMessage('The SPF source changed during conversion. Select the dialect again.');
+        return;
+      }
+      if (!edits || (edits.length > 0 && !await applyEdits(editor, edits))) {
+        const reason = edits ? 'The editor could not apply the edit.' :
+          'Check for unsupported instructions, syntax errors or label problems.';
+        void window.showWarningMessage('Switched to ' + to.toUpperCase() + ' without rewriting. ' + reason);
+      }
+    }
+    files.set(doc, { dialect: choice.value === 'default' ? undefined : choice.value });
     await refreshSettings();
   }
 
   async function openProgram(selected: Dialect, content?: string) {
     const doc = await workspace.openTextDocument({ language, content: content ?? '' });
-    overrides.set(doc, selected);
+    files.set(doc, { dialect: selected });
     await refreshSettings();
     const editor = await window.showTextDocument(doc, { preview: false });
     if (content === undefined) {
@@ -88,9 +193,14 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     status,
     commands.registerCommand('siasunSpf.selectDialect', selectDialect),
-    commands.registerCommand('siasunSpf.newProgram', () => openProgram(dialect(current()?.document))),
+    commands.registerCommand('siasunSpf.newProgram', async () => {
+      const doc = current()?.document;
+      if (doc) await files.get(doc)?.opening;
+      await openProgram(dialect(doc));
+    }),
     window.onDidChangeActiveTextEditor(updateStatus),
-    workspace.onDidCloseTextDocument(doc => overrides.delete(doc)),
+    window.onDidChangeVisibleTextEditors(editors => editors.forEach(formatOnShow)),
+    workspace.onDidCloseTextDocument(doc => files.delete(doc)),
     workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('siasunSpf.dialect') || event.affectsConfiguration('siasunSpf.diagnostics')) {
         return refreshSettings();
@@ -108,7 +218,8 @@ export async function activate(context: vscode.ExtensionContext) {
   registerAssistant(vscode, context, activeSource, openProgram);
   registerSidebar(vscode, context, activeSource, openProgram);
   updateStatus();
-  await client.start();
+  client = lsp;
+  await lsp.start();
 }
 
 export async function deactivate() {

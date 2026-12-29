@@ -193,7 +193,19 @@
           ],
           "default": "rc5",
           "scope": "resource",
-          "description": "Default controller dialect for syntax, completion and backend requests. Change it per file with the status bar."
+          "description": "Dialect for new programs and files set to Use configured default. Opening a .spf or .txt file detects the dialect and uses RC5 if unsure."
+        },
+        "siasunSpf.autoFormatOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Format .spf and .txt files once when opened in SIASUN SPF mode using the detected dialect."
+        },
+        "siasunSpf.autoRewriteOnDialectChange": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Rewrite supported instructions as one undoable edit when you switch this file between RC4 and RC5. Review the result before use."
         },
         "siasunSpf.diagnostics": {
           "type": "boolean",

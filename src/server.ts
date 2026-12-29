@@ -1,6 +1,8 @@
 import { createConnection, TextDocuments, TextDocumentSyncKind } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { createAnalyzer } from './analysis';
+import type { Dialect } from './catalog';
+import type { FormatOptions } from './formatter';
 import { SpfDocument } from './service';
 
 const connection = createConnection();
@@ -105,6 +107,24 @@ connection.onDocumentFormatting(({ textDocument, options }) =>
   withDocument(textDocument.uri, service => service.format(options)));
 connection.onDocumentRangeFormatting(({ textDocument, options, range }) =>
   withDocument(textDocument.uri, service => service.format(options, range)));
+
+// Opening a file determines its settings. These requests use the synchronized
+// snapshot directly, without waiting for workspace/configuration to return.
+interface Snapshot { uri: string; version: number }
+connection.onRequest('siasunSpf/prepareDocument', ({ uri, version, options }: Snapshot & { options?: FormatOptions }) => {
+  const doc = documents.get(uri);
+  if (!doc || doc.version !== version) return null;
+  const text = doc.getText();
+  const dialect = analyzer.infer(text);
+  return { dialect, edits: options ? analyzer.format(text, dialect ?? 'rc5', options) : [] };
+});
+connection.onRequest('siasunSpf/rewriteDialect', ({ uri, version, from, options }: Snapshot & {
+  from: Dialect; options: FormatOptions;
+}) => {
+  const doc = documents.get(uri);
+  if (!doc || doc.version !== version || (from !== 'rc4' && from !== 'rc5')) return null;
+  return analyzer.rewrite(doc.getText(), from, options) ?? null;
+});
 
 connection.onShutdown(() => {
   timers.forEach(clearTimeout);

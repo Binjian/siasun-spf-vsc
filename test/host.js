@@ -11,6 +11,12 @@ function text(doc) {
   return doc.getText().replaceAll('\r\n', '\n');
 }
 
+async function expectText(doc, expected) {
+  const deadline = Date.now() + 10000;
+  while (text(doc) !== expected && Date.now() < deadline) await delay(50);
+  assert.equal(text(doc), expected, doc.fileName);
+}
+
 async function replace(editor, source) {
   const doc = editor.document;
   const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
@@ -57,29 +63,88 @@ async function applyFormat(doc, options, range) {
 exports.run = async function run() {
   const root = process.env.SPF_TEST_ROOT;
   const folder = path.join(root, 'jobs');
-  assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, folder);
-  const uri = vscode.Uri.file(path.join(folder, 'smoke.spf'));
-  const rc4 = 'NOP\nMOVJ P1 VJ=20 ACC=50 CNT=0\nGOTO L10\nL10\nEND';
-  const rc5 = 'NOP\nMOVJ P[1] V = 20 ACC = 50 FINE\nGOTO "ready"\nLABEL "ready"\nEND';
-  // Open a text export first so it must activate SPF support on its own.
-  for (const name of ['export.txt', 'second.TXT']) {
+  assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, vscode.Uri.file(folder).fsPath);
+
+  async function openJob(name, source) {
     const file = vscode.Uri.file(path.join(folder, name));
-    fs.writeFileSync(file.fsPath, rc4);
+    fs.writeFileSync(file.fsPath, source);
     const job = await vscode.workspace.openTextDocument(file);
     assert.equal(job.languageId, 'siasun-spf', name);
-    await expectDiagnostics(job, 'RC5');
+    return vscode.window.showTextDocument(job, { preview: false });
   }
 
-  fs.writeFileSync(uri.fsPath, rc4);
-  const doc = await vscode.workspace.openTextDocument(uri);
-  const editor = await vscode.window.showTextDocument(doc);
-  assert.equal(doc.languageId, 'siasun-spf');
-  const config = vscode.workspace.getConfiguration('siasunSpf', uri);
+  // A text export must activate SPF support and use RC4 despite the RC5 default.
+  const rc4 = 'NOP\nMOVJ P1 VJ=20 ACC=50 CNT=0\nGOTO L10\nL10\nEND';
+  const rc5 = 'NOP\nMOVJ P[1] V = 20 ACC = 50 FINE\nGOTO "ready"\nLABEL "ready"\nEND';
+  const spaced = rc4.replace('MOVJ ', 'MOVJ    ');
+  const first = (await openJob('export.txt', spaced)).document;
+  await expectText(first, rc4);
+  assert.equal(fs.readFileSync(first.fileName, 'utf8'), spaced);
+  await checkProviders(first.uri, /VJ=/, 'L10');
+  const config = vscode.workspace.getConfiguration('siasunSpf', first.uri);
   assert.equal(config.get('dialect'), 'rc5');
+  assert.equal(config.get('autoFormatOnOpen'), true);
+  assert.equal(config.get('autoRewriteOnDialectChange'), true);
 
-  // Each clean result must follow a positive diagnostic, even with debounced checks.
+  await config.update('autoFormatOnOpen', false, target);
+  const missing = spaced.replace('GOTO L10', 'GOTO L20');
+  const second = (await openJob('second.TXT', missing)).document;
+  await expectDiagnostics(second, 'RC4');
+  assert.equal(text(second), missing);
+  assert.equal(second.isDirty, false);
+  await execute('siasunSpf.selectDialect', 'rc5');
+  await expectDiagnostics(second, 'RC5');
+  assert.equal(text(second), missing, 'An unresolved label must prevent a partial rewrite');
+  await config.update('autoFormatOnOpen', true, target);
+
+  // Both RC5-specific and ambiguous sources open as RC5 despite an RC4 default.
+  await config.update('dialect', 'rc4', target);
+  const modernJob = (await openJob('modern.spf', rc5.replace('MOVJ ', 'MOVJ    '))).document;
+  await expectText(modernJob, rc5);
+  await checkProviders(modernJob.uri, /P\[1\]/, '"ready"');
+  const shared = await openJob('shared.SPF', '  NOP\nEND');
+  await expectText(shared.document, 'NOP\nEND');
+  await replace(shared, rc4);
+  await expectDiagnostics(shared.document, 'RC5');
+  await config.update('dialect', 'rc5', target);
+
+  const plain = vscode.Uri.file(path.join(folder, 'plain.txt'));
+  await vscode.workspace.getConfiguration('files').update('associations', { 'plain.txt': 'plaintext' }, target);
+  fs.writeFileSync(plain.fsPath, spaced);
+  const ordinary = await vscode.workspace.openTextDocument(plain);
+  assert.equal(ordinary.languageId, 'plaintext');
+  await vscode.window.showTextDocument(ordinary);
+  await execute('siasunSpf.selectDialect', 'rc5');
+  assert.equal(text(ordinary), spaced);
+  const siasun = await vscode.languages.setTextDocumentLanguage(ordinary, 'siasun-spf');
+  await expectText(siasun, rc4);
+
+  const legacy = 'NOP\nSET I1 0\nADD I1 1\nOUT OT#1=ON\nEND';
+  const editor = await openJob('smoke.spf', legacy.replace('SET ', 'SET   '));
+  const doc = editor.document;
+  const uri = doc.uri;
+  await expectText(doc, legacy);
+  const version = doc.version;
+  await execute('siasunSpf.selectDialect', 'rc4');
+  assert.equal(doc.version, version);
+  await execute('siasunSpf.selectDialect', 'rc5');
+  const modern = text(doc);
+  assert.match(modern, /^NOP\n(?:I\[1\] = 0|SET I\[1\] 0)\nI\[1\] = I\[1\] \+ 1\nOUT DO\[1\] 1\nEND$/);
+  await execute('siasunSpf.selectDialect', 'rc4');
+  assert.equal(text(doc), legacy);
+  await execute('undo');
+  await expectText(doc, modern);
+  await execute('redo');
+  await expectText(doc, legacy);
+
+  // With rewriting disabled only the language features change.
+  await config.update('autoRewriteOnDialectChange', false, target);
+  await execute('siasunSpf.selectDialect', 'rc5');
   const errors = await expectDiagnostics(doc, 'RC5');
   assert.equal(errors[0].severity, vscode.DiagnosticSeverity.Error);
+  assert.equal(text(doc), legacy);
+  await config.update('autoRewriteOnDialectChange', true, target);
+  await execute('siasunSpf.selectDialect', 'default');
   await replace(editor, rc5);
   await expectDiagnostics(doc);
   await checkProviders(uri, /P\[1\]/, '"ready"');
