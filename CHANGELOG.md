@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Detect RC4 or RC5 and format `.spf` and `.txt` files on open in VS Code's SIASUN SPF mode. Ambiguous files show **SPF RC5 (assumed)** with a hint in the status bar.
+- Convert supported instructions in one undoable edit when switching a file between RC4 and RC5. If conversion fails, the dialect changes with a warning and the source stays intact.
+- Set `siasunSpf.autoFormatOnOpen` or `siasunSpf.autoRewriteOnDialectChange` to `false` to disable either automatic edit. Both default to `true`.
+
 ## 0.3.4
 
 - Default to four spaces per indentation level in SPF files. Block snippets and formatting follow your SPF editor settings, even in files with mixed indentation.
