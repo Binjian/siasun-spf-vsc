@@ -108,6 +108,11 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.deepEqual(await prepare({}), { dialect: 'rc5', edits: [] });
   assert.deepEqual((await prepare({ options })).edits.map(edit => edit.newText), [' ', ' ']);
   assert.equal(await prepare({ version: 1, options }), null);
+  const failed = await rpc.sendRequest('siasunSpf/rewriteDialect', {
+    uri: legacy, version: 1, from: 'rc4', options, includeDetails: true,
+  });
+  assert.match(failed.error, /Line 2.*No matching label/);
+  assert.equal(failed.start, 9);
   const edits = await request('formatting', { options });
   const doc = TextDocument.create(modern, 'siasun-spf', 2, text.replace('END', 'LABEL "a🤖"\r\nEND'));
   assert.equal(TextDocument.applyEdits(doc, edits), doc.getText().replace('I[1]=0', 'I[1] = 0'));
@@ -127,6 +132,11 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   const rewrite = version => rpc.sendRequest('siasunSpf/rewriteDialect', { uri: legacy, version, from: 'rc4', options });
   assert.equal(await rewrite(0), null);
   assert.equal((await rewrite(1))[0].newText, 'NOP\nMOVJ P[1] V = 20 ACC = 50 FINE\nEND');
+  const plan = await rpc.sendRequest('siasunSpf/rewriteDialect', {
+    uri: legacy, version: 1, from: 'rc4', options, includeDetails: true,
+  });
+  assert.deepEqual(plan.edits, await rewrite(1));
+  assert.match(plan.warnings.join(' '), /FINE/);
 
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');

@@ -72,3 +72,59 @@ test('reject unsafe or incomplete conversions as a whole', () => {
   assert.equal(analyzer.rewrite('#JOB\nSET I1 2', 'rc4', options), undefined);
   assert.deepEqual(analyzer.rewrite('NOP\nEND', 'rc5', options), []);
 });
+
+function expectFailure(source, from, reason, selected) {
+  const plan = analyzer.planRewrite(source, from, options);
+  assert.match(plan.error, reason);
+  assert.ok(!('edits' in plan), 'a failed plan must not include partial edits');
+  assert.ok(0 <= plan.start && plan.start <= plan.end && plan.end <= source.length);
+  assert.equal(source.slice(plan.start, plan.end), selected);
+  assert.equal(analyzer.rewrite(source, from, options), undefined);
+}
+
+test('conversion failures identify the original instruction and the blocking operand or syntax', () => {
+  const head = '#JOB\r\nNAME = 🤖\r\n#INST\r\nNOP\r\nSET I1 2\r\n  ';
+  const tail = '\r\nEND\r\n#PARAM\r\nP1 = 0\r\n';
+  const move = 'MOVC P1 P2 VC=50 ACC=50 CNT=0';
+  expectFailure(head + move + '  ; note' + tail, 'rc4', /Line 6 \(MOVC\).*two points/, move);
+  expectFailure(head + 'MOVJ P1 BAD' + tail, 'rc4', /Line 6 \(MOVJ\).*RC4 target/, 'BAD');
+  expectFailure(head + 'GOTO L2' + tail, 'rc4', /Line 6 \(GOTO\).*No matching label/, 'L2');
+  expectFailure('NOP\nL1\nLABEL 01\nEND', 'rc4', /Line 3 .*Duplicate label/, 'LABEL 01');
+  expectFailure('NOP\nIF I[1] == 0\n  IF I[2] == 1\nOUT DO[1] 1\nENDIF\nENDIF\nEND', 'rc5',
+    /Line 3 \(IF\).*cannot nest/, 'IF I[2] == 1');
+  expectFailure('NOP\nI[1]=2\nPAUSE\nEND', 'rc5', /Line 3 \(PAUSE\).*RC4/, 'PAUSE');
+});
+
+test('target validation points to source offsets after inserting NOP, moving comments and changing line lengths', () => {
+  const source = '#JOB\r\nNAME = 🤖\r\n#INST\r\nSET Str1 "🤖\r\ntext"\r\n  ADD I1 ON ; note\r\n#PARAM\r\n';
+  expectFailure(source, 'rc4', /Line 6 \(ADD\).*RC5 validation/, 'ADD I1 ON');
+  expectFailure('NOP\nL1\nLABEL L1\nEND', 'rc4', /Line 3 .*RC5 validation.*Duplicate label/, 'LABEL L1');
+});
+
+test('report missing sections, input and output limits, and exhausted RC4 labels', () => {
+  expectFailure('', 'rc4', /empty/, '');
+  expectFailure('#JOB\nSET I1 2', 'rc4', /no #INST/, '#JOB\n');
+  expectFailure('NOP\nEND' + ' '.repeat(1_000_000), 'rc5', /one million/, 'N');
+  const fragment = '#INST\nSET I1 0\n#PARAM\n';
+  expectFailure(fragment.padEnd(1_000_000), 'rc4', /would exceed.*one million/, '');
+  const labels = Array.from({ length: 1000 }, (_, i) => 'LABEL "target' + i + '"');
+  expectFailure(['NOP', ...labels, 'END'].join('\n'), 'rc5', /Line 1001 .*999 numeric labels/, '"target999"');
+});
+
+test('warn once per lossy mapping and keep ordinary assignments and stable labels quiet', () => {
+  const source = [
+    'NOP', 'LABEL "start"', 'MOVJ P[1] V = 20 ACC = 50 FINE', 'MOVL P[2] V = 50 ACC = 50 FINE',
+    'GOTO "start"', 'END',
+  ].join('\n');
+  const plan = analyzer.planRewrite(source, 'rc5', options);
+  assert.deepEqual(plan.edits, analyzer.rewrite(source, 'rc5', options));
+  assert.equal(plan.warnings.length, 2);
+  assert.ok(plan.warnings.some(w => /renamed labels/.test(w)));
+  assert.ok(plan.warnings.some(w => /FINE.*CNT=0/.test(w)));
+  const reverse = analyzer.planRewrite(plan.edits[0].newText, 'rc4', options);
+  assert.equal(reverse.warnings.length, 1);
+  assert.match(reverse.warnings[0], /CNT=0.*FINE/);
+  const stable = 'NOP\nLABEL "L10"\nI[1]=1\nGOTO "L10"\nEND';
+  assert.deepEqual(analyzer.planRewrite(stable, 'rc5', options).warnings, []);
+  assert.deepEqual(analyzer.planRewrite('NOP\nEND', 'rc5', options), { edits: [], warnings: [] });
+});

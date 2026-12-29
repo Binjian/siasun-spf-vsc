@@ -1,4 +1,4 @@
-import type { Label } from './analysis';
+import type { Label, Span } from './analysis';
 import type { Dialect } from './catalog';
 
 // Keep numeric targets stable (L010, L 10 and LABEL 10 are aliases in RC4).
@@ -14,10 +14,12 @@ function legacyLabels(labels: Label[]) {
     }
   }
   let next = 1;
-  for (const { name } of labels) {
+  for (const { name, start, end } of labels) {
     if (result.has(name)) continue;
     while (used.has(next)) next++;
-    if (next > 999) return;
+    if (next > 999) {
+      return { start, end, error: 'RC4 only has 999 numeric labels. Reduce the number of labels before converting.' };
+    }
     result.set(name, 'L' + next++);
   }
   return result;
@@ -112,13 +114,41 @@ function legacyState(value: string) {
   return value === '1' ? 'ON' : value === '0' ? 'OFF' : legacyOperand(value);
 }
 
+interface Translation {
+  candidate: string;
+  warnings: string[];
+  origin(offset: number): Span;
+}
+
+function unsupported(code: string, modern: boolean): string {
+  if (/^MOVC\b/.test(code)) return 'Convert MOVC manually. RC4 uses two points and RC5 uses one.';
+  const move = /^MOV([JL])\b/.exec(code);
+  if (move) {
+    const parameters = modern ? 'V' + move[1] + ', ACC and CNT' : 'V, ACC and FINE or CNT';
+    return 'Automatic conversion requires a fixed P or PR target with ' + parameters + ' and no extra options.';
+  }
+  if (modern && /^(ADD|SUB|MUL|DIV)\b/.test(code)) {
+    return 'Automatic conversion requires an I, R or B destination and one additional operand.';
+  }
+  if (!modern && /^[IRB]\s*\[/.test(code)) {
+    return 'RC4 conversion supports simple assignments and in-place arithmetic with one additional operand.';
+  }
+  if (/^CALL\b/.test(code)) return 'Only a direct CALL with a plain job identifier can be converted.';
+  return 'Automatic conversion to ' + (modern ? 'RC5' : 'RC4') + ' does not support this instruction or operand form.';
+}
+
 // Translate complete, parsed instructions. Unsupported forms abort the entire
 // conversion instead of leaving a mixture of the two dialects in the editor.
-export function rewriteInstructions(source: string, from: Dialect, labels: Label[]): string | undefined {
+export function rewriteInstructions(source: string, from: Dialect, labels: Label[]): Translation | (Span & { error: string }) {
   const modern = from === 'rc4';
   const targets = modern ? undefined : legacyLabels(labels);
+  if (targets && 'error' in targets) return targets;
+  const warnings = new Set<string>();
+  if (targets && labels.some(label => label.name !== targets.get(label.name))) {
+    warnings.add('RC4 uses numeric labels. Review the renamed labels and their jump targets.');
+  }
   let index = 0;
-  function convert(raw: string, start: number): string | undefined {
+  const convert = (raw: string, start: number): string | undefined => {
     const label = labels[index];
     if (label && label.start < start + raw.length) {
       index++;
@@ -142,18 +172,19 @@ export function rewriteInstructions(source: string, from: Dialect, labels: Label
     const quote = raw.indexOf('"');
     if (quote >= 0) {
       const prefix = normalize(raw.slice(0, quote)).replace(/ *= *$/, '');
-      if (!/^SET (?:Str\d+|S#\d+|S\[\d+\])$/.test(prefix)) return;
-      return (modern ? modernOperand(prefix) : legacyOperand(prefix)) + ' ' + raw.slice(quote).trimEnd();
+      const literal = raw.slice(quote).trimEnd();
+      if (!/^SET (?:Str\d+|S#\d+|S\[\d+\])$/.test(prefix) || !/^"[^"]*"$/.test(literal)) return;
+      return (modern ? modernOperand(prefix) : legacyOperand(prefix)) + ' ' + literal;
     }
     const line = normalize(raw);
     if (/^(NOP|END|RET|ELSE|ENDIF|CALL [a-zA-Z_]\w*|DELAY T *= *[\d.]+)$/.test(line)) return line;
     return modern ? toModern(line) : toLegacy(line);
-  }
+  };
 
   // A quoted literal may span lines and contain comment markers. Keep its
   // contents verbatim. RC5 only permits ordinary comments on their own lines.
   const eol = source.includes('\r\n') ? '\r\n' : '\n';
-  const lines: string[] = [];
+  const lines: (Span & { text: string })[] = [];
   let start = 0, block = false;
   for (const match of source.matchAll(/"[^"]*"|\/\/[^\r\n]*|;[^\r\n]*|! [^\r\n]*|\r?\n|$/g)) {
     const token = match[0];
@@ -161,34 +192,61 @@ export function rewriteInstructions(source: string, from: Dialect, labels: Label
     const raw = source.slice(start, match.index);
     if (token && !token.endsWith('\n')) {
       const content = token.startsWith('//') ? token.slice(2) : token.slice(1);
-      lines.push('//' + (content.startsWith(' ') ? '' : ' ') + content);
+      lines.push({ start: match.index, end: match.index + token.length,
+        text: '//' + (content.startsWith(' ') ? '' : ' ') + content });
     }
-    if (raw.trim()) {
+    const code = raw.trim();
+    if (code) {
+      const offset = start + raw.indexOf(code);
+      const span = { start: offset, end: offset + code.length };
       const line = convert(raw, start);
-      if (!line) return;
+      if (!line) return { ...span, error: unsupported(code, modern) };
       // The legacy grammar accepts nested blocks but RC4 IF THEN cannot nest.
       if (!modern && line.startsWith('IF THEN ')) {
-        if (block) return;
+        if (block) return { ...span, error: 'RC4 cannot nest IF THEN blocks. Flatten the conditions before converting.' };
         block = true;
       }
       if (line === 'ENDIF') block = false;
-      lines.push(line);
+      if (/^MOV[JL] /.test(line) && (modern ? line : code).endsWith('FINE')) {
+        const mapping = modern ? 'RC4 CNT=0 to RC5 FINE' : 'RC5 FINE to RC4 CNT=0';
+        warnings.add('Conversion maps ' + mapping + '. Review motion stops on the target controller.');
+      }
+      lines.push({ ...span, text: line });
     }
     start = match.index + token.length;
   }
-  if (index !== labels.length) return;
+  if (index !== labels.length) {
+    const { start, end } = labels[index];
+    return { start, end, error: 'Place each label and branch on its own line before converting.' };
+  }
   if (modern) {
     // Move only exterior comments inside the required RC5 program envelope.
-    const header = lines.indexOf('NOP');
-    const footer = lines.indexOf('END');
-    if (header >= 0 && lines.slice(0, header).some(line => !line.startsWith('//'))) return;
-    if (footer >= 0 && lines.slice(footer + 1).some(line => !line.startsWith('//'))) return;
-    if (footer >= 0) lines.splice(footer, 1);
-    if (header >= 0) lines.splice(header, 1);
-    lines.unshift('NOP');
-    lines.push('END');
+    const header = lines.findIndex(line => line.text === 'NOP');
+    const footer = lines.findIndex(line => line.text === 'END');
+    if (header >= 0 && lines.slice(0, header).some(line => !line.text.startsWith('//'))) {
+      return { ...lines[header], error: 'NOP must be the first instruction.' };
+    }
+    if (footer >= 0 && lines.slice(footer + 1).some(line => !line.text.startsWith('//'))) {
+      return { ...lines[footer], error: 'END must be the last instruction.' };
+    }
+    const last = footer >= 0 ? lines.splice(footer, 1)[0] : { start: source.length, end: source.length, text: 'END' };
+    const first = header >= 0 ? lines.splice(header, 1)[0] : { start: 0, end: 0, text: 'NOP' };
+    lines.unshift(first);
+    lines.push(last);
   }
-  return lines.join(eol);
+  // A target parser error must point back into the original file, even after
+  // wrapping a fragment, moving a comment or preserving a multiline literal.
+  return {
+    candidate: lines.map(line => line.text).join(eol),
+    warnings: [...warnings],
+    origin(offset) {
+      for (const line of lines) {
+        offset -= line.text.length + eol.length;
+        if (offset < 0) return line;
+      }
+      return lines[lines.length - 1];
+    },
+  };
 }
 
 function normalize(code: string) {

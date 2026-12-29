@@ -149,6 +149,13 @@ exports.run = async function run() {
   await execute('redo');
   await expectText(doc, legacy);
 
+  await execute('siasunSpf.selectDialect', 'switchOnly');
+  await expectDiagnostics(doc, 'RC5');
+  assert.equal(text(doc), legacy);
+  assert.equal(config.get('autoRewriteOnDialectChange'), true);
+  await execute('siasunSpf.selectDialect', 'switchOnly');
+  await expectDiagnostics(doc);
+
   // With rewriting disabled only the language features change.
   await config.update('autoRewriteOnDialectChange', false, target);
   await execute('siasunSpf.selectDialect', 'rc5');

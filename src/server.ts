@@ -118,12 +118,15 @@ connection.onRequest('siasunSpf/prepareDocument', ({ uri, version, options }: Sn
   const dialect = analyzer.infer(text);
   return { dialect, edits: options ? analyzer.format(text, dialect ?? 'rc5', options) : [] };
 });
-connection.onRequest('siasunSpf/rewriteDialect', ({ uri, version, from, options }: Snapshot & {
-  from: Dialect; options: FormatOptions;
+connection.onRequest('siasunSpf/rewriteDialect', ({ uri, version, from, options, includeDetails }: Snapshot & {
+  from: Dialect; options: FormatOptions; includeDetails?: boolean;
 }) => {
   const doc = documents.get(uri);
   if (!doc || doc.version !== version || (from !== 'rc4' && from !== 'rc5')) return null;
-  return analyzer.rewrite(doc.getText(), from, options) ?? null;
+  const plan = analyzer.planRewrite(doc.getText(), from, options);
+  // Keep the original edit-array response for existing standalone clients.
+  if (includeDetails) return plan;
+  return 'edits' in plan ? plan.edits : null;
 });
 
 connection.onShutdown(() => {

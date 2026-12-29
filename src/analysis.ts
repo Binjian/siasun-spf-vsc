@@ -12,6 +12,7 @@ export interface Issue extends Span {
   message: string;
 }
 export interface Label extends Span { name: string; definition: boolean }
+export type RewritePlan = { edits: Edit[]; warnings: string[] } | (Span & { error: string });
 export interface Analysis {
   issues: Issue[];
   labels: Label[];
@@ -76,7 +77,24 @@ function checkLabels(result: Analysis) {
   }
 }
 
-const maxLength = 1_000_000;
+export const maxLength = 1_000_000;
+
+function rewriteError(text: string, span: Span, message: string, base = 0) {
+  const start = base + span.start;
+  const end = base + span.end;
+  let line = 1, lineStart = 0;
+  for (let i = 0; i < start; i++) {
+    if (text[i] === '\n') {
+      line++;
+      lineStart = i + 1;
+    }
+  }
+  // Only include the opcode or destination register, never a string literal
+  // or the rest of a possibly very large source line.
+  const opcode = /^[ \t]*([A-Za-z_]\w*(?:\[\d+\])?)/.exec(text.slice(lineStart, lineStart + 80))?.[1];
+  const where = 'Line ' + line + (opcode ? ' (' + opcode + ')' : '');
+  return { start, end, error: where + '. ' + message };
+}
 
 // Diagnostics and formatting must operate on exactly the same part of the job.
 function body(text: string, result: Analysis): Span | undefined {
@@ -166,28 +184,49 @@ export async function createAnalyzer() {
     return formatInstructions(text, section, dialect, options, range ?? section, source => parse(source, dialect), maxLength);
   }
 
-  function rewrite(text: string, from: Dialect, options: FormatOptions): Edit[] | undefined {
-    const section = body(text, { issues: [], labels: [], ignored: [] });
-    if (!section) return;
+  function planRewrite(text: string, from: Dialect, options: FormatOptions): RewritePlan {
+    const result: Analysis = { issues: [], labels: [], ignored: [] };
+    const section = body(text, result);
+    if (!section) {
+      const issue = result.issues[0] ?? { start: 0, end: 0, message: 'The instruction section is empty.' };
+      return rewriteError(text, issue, issue.message);
+    }
     const source = text.slice(section.start, section.end);
     const original = analyze(source, from);
-    if (original.issues.length) return;
+    const issue = original.issues[0];
+    if (issue) return rewriteError(text, issue, issue.message, section.start);
     const to = from === 'rc4' ? 'rc5' : 'rc4';
-    const candidate = rewriteInstructions(source, from, original.labels);
-    if (!candidate || text.length - source.length + candidate.length > maxLength) return;
+    const translation = rewriteInstructions(source, from, original.labels);
+    if ('error' in translation) return rewriteError(text, translation, translation.error, section.start);
+    const { candidate, warnings, origin } = translation;
+    const available = maxLength - (text.length - source.length);
+    const tooLarge = () => rewriteError(text, { start: section.start, end: section.start },
+      'Conversion would exceed the one million character limit. Try a smaller program.');
+    if (candidate.length > available) return tooLarge();
     const checked = analyze(candidate, to);
-    if (checked.issues.length || checked.labels.length !== original.labels.length) return;
+    const problem = checked.issues[0];
+    if (problem) {
+      return rewriteError(text, origin(problem.start),
+        'The converted program failed ' + to.toUpperCase() + ' validation. ' + problem.message, section.start);
+    }
+    if (checked.labels.length !== original.labels.length) {
+      return rewriteError(text, section, 'Conversion changed the number of labels or jumps. Check the label definitions.');
+    }
 
     // Apply the verified target-dialect spacing in the same undo step.
     const newText = editedSection(candidate, { start: 0, end: candidate.length }, format(candidate, to, options));
-    if (text.length - source.length + newText.length > maxLength) return;
-    return newText === source ? [] : [{ ...section, newText }];
+    if (newText.length > available) return tooLarge();
+    return { edits: newText === source ? [] : [{ ...section, newText }], warnings };
   }
 
   return {
     analyze,
     format,
-    rewrite,
+    planRewrite,
+    rewrite(text: string, from: Dialect, options: FormatOptions): Edit[] | undefined {
+      const plan = planRewrite(text, from, options);
+      return 'edits' in plan ? plan.edits : undefined;
+    },
     infer(text: string): Dialect | undefined {
       const result: Analysis = { issues: [], labels: [], ignored: [] };
       const section = body(text, result);

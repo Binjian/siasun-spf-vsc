@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DidChangeConfigurationNotification, LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import { registerAssistant } from './assistant';
+import type { RewritePlan } from './analysis';
 import { catalog, Dialect } from './catalog';
 import type { Edit, FormatOptions } from './formatter';
 import { ConversionHistory } from './history';
@@ -169,45 +170,70 @@ export async function activate(context: vscode.ExtensionContext) {
     return true;
   }
 
+  async function conversionPlan(doc: Document, from: Dialect, version: number): Promise<RewritePlan | null> {
+    const reverse = histories.get(doc)?.reverse(doc.getText(), from);
+    if (reverse) return { edits: [reverse], warnings: [] };
+    return lsp.sendRequest<RewritePlan | null>('siasunSpf/rewriteDialect', {
+      uri: doc.uri.toString(), version, from, options: formatOptions(doc), includeDetails: true,
+    });
+  }
+
+  async function explainFailure(doc: Document, message: string, problem: Extract<RewritePlan, { error: string }>) {
+    const version = doc.version;
+    const action = await window.showWarningMessage(message + ' ' + problem.error, 'Show Source');
+    if (action && !doc.isClosed && doc.version === version) {
+      const selection = new vscode.Range(doc.positionAt(problem.start), doc.positionAt(problem.end));
+      await window.showTextDocument(doc, { selection });
+    }
+  }
+
   async function selectDialect(requested?: unknown) {
     const editor = current();
     if (!editor) return;
     const doc = editor.document;
-    const choices = [
-      { label: 'RC5', description: 'P[1], V, DO[1]', value: 'rc5' as const },
-      { label: 'RC4', description: 'P1, VJ or VL, OT#1', value: 'rc4' as const },
-      { label: 'Use configured default', description: 'siasunSpf.dialect', value: 'default' as const },
-    ];
-    const choice = choices.find(item => item.value === requested) ?? await window.showQuickPick(choices, {
-      title: 'SIASUN SPF dialect for this file until closed',
-      placeHolder: settings(doc).get('autoRewriteOnDialectChange', true)
-        ? 'Switching dialects will rewrite supported instructions in this file.' : undefined,
-    });
-    if (!choice) return;
     await files.get(doc)?.opening;
     if (doc.isClosed || doc.languageId !== language) return;
     const from = dialect(doc);
-    const to = choice.value === 'default' ? configuredDialect(doc) : choice.value;
+    const other = from === 'rc4' ? 'rc5' : 'rc4';
+    const auto = settings(doc).get('autoRewriteOnDialectChange', true);
+    const choices: (vscode.QuickPickItem & { value: Dialect | 'default' | 'switchOnly' })[] = [
+      { label: 'RC5', description: 'P[1], V, DO[1]', value: 'rc5' },
+      { label: 'RC4', description: 'P1, VJ or VL, OT#1', value: 'rc4' },
+      { label: 'Use configured default', description: 'siasunSpf.dialect', value: 'default' },
+    ];
+    if (auto) choices.push({
+      label: 'Use ' + other.toUpperCase() + ' without rewriting', description: 'Change language features only',
+      value: 'switchOnly',
+    });
+    const choice = choices.find(item => item.value === requested) ?? await window.showQuickPick(choices, {
+      title: 'SIASUN SPF dialect for this file until closed',
+      placeHolder: auto ? 'Switching dialects will rewrite supported instructions in this file.' : undefined,
+    });
+    if (!choice || doc.isClosed || doc.languageId !== language || dialect(doc) !== from) return;
+    const selected = choice.value === 'switchOnly' ? other : choice.value;
+    const to = selected === 'default' ? configuredDialect(doc) : selected;
     let converted = false;
-    if (from !== to && settings(doc).get('autoRewriteOnDialectChange', true) && doc.getText().trim()) {
+    if (from !== to && choice.value !== 'switchOnly' && auto && doc.getText().trim()) {
       const version = doc.version;
-      const reverse = histories.get(doc)?.reverse(doc.getText(), from);
-      const edits = reverse ? [reverse] : await lsp.sendRequest<Edit[] | null>('siasunSpf/rewriteDialect',
-        { uri: doc.uri.toString(), version, from, options: formatOptions(doc) });
+      const plan = await conversionPlan(doc, from, version);
       if (doc.isClosed || doc.languageId !== language || dialect(doc) !== from) return;
-      if (doc.version !== version) {
+      if (!plan || doc.version !== version) {
         void window.showWarningMessage('The SPF source changed during conversion. Select the dialect again.');
         return;
       }
-      if (edits?.length === 1) converted = await applyConversion(editor, edits[0], to, choice.value === 'default');
-      if (!edits || (edits.length > 0 && !converted)) {
-        const reason = edits ? 'The editor could not apply the edit.' :
-          'Check for unsupported instructions, syntax errors or label problems.';
-        void window.showWarningMessage('Switched to ' + to.toUpperCase() + ' without rewriting. ' + reason);
+      if ('error' in plan) {
+        void explainFailure(doc, 'Switched to ' + to.toUpperCase() + ' without rewriting.', plan);
+      } else if (plan.edits.length) {
+        converted = await applyConversion(editor, plan.edits[0], to, selected === 'default');
+        if (!converted) {
+          void window.showWarningMessage('The editor could not apply the conversion. The dialect is unchanged.');
+          return;
+        }
+        if (plan.warnings.length) void window.showWarningMessage(plan.warnings.join(' '));
       }
     }
     if (!converted && from !== to) histories.delete(doc);
-    files.set(doc, { dialect: choice.value === 'default' ? undefined : choice.value });
+    files.set(doc, { dialect: selected === 'default' ? undefined : selected });
     await refreshSettings();
   }
 
