@@ -1,7 +1,9 @@
 import * as path from 'node:path';
 import { Language, Parser, Query } from 'web-tree-sitter';
 import { Dialect } from './catalog';
-import { formatInstructions, FormatOptions } from './formatter';
+import { Edit, editedSection, formatInstructions, FormatOptions } from './formatter';
+import { inferDialect } from './inference';
+import { rewriteInstructions } from './rewrite';
 
 // web-tree-sitter (string input) and VS Code both use UTF-16 offsets.
 export interface Span { start: number; end: number }
@@ -157,12 +159,39 @@ export async function createAnalyzer() {
       tree.delete();
     }
   }
+
+  function format(text: string, dialect: Dialect, options: FormatOptions, range?: Span) {
+    const section = body(text, { issues: [], labels: [], ignored: [] });
+    if (!section) return [];
+    return formatInstructions(text, section, dialect, options, range ?? section, source => parse(source, dialect), maxLength);
+  }
+
+  function rewrite(text: string, from: Dialect, options: FormatOptions): Edit[] | undefined {
+    const section = body(text, { issues: [], labels: [], ignored: [] });
+    if (!section) return;
+    const source = text.slice(section.start, section.end);
+    const original = analyze(source, from);
+    if (original.issues.length) return;
+    const to = from === 'rc4' ? 'rc5' : 'rc4';
+    const candidate = rewriteInstructions(source, from, original.labels);
+    if (!candidate || text.length - source.length + candidate.length > maxLength) return;
+    const checked = analyze(candidate, to);
+    if (checked.issues.length || checked.labels.length !== original.labels.length) return;
+
+    // Apply the verified target-dialect spacing in the same undo step.
+    const newText = editedSection(candidate, { start: 0, end: candidate.length }, format(candidate, to, options));
+    if (text.length - source.length + newText.length > maxLength) return;
+    return newText === source ? [] : [{ ...section, newText }];
+  }
+
   return {
     analyze,
-    format(text: string, dialect: Dialect, options: FormatOptions, range?: Span) {
-      const section = body(text, { issues: [], labels: [], ignored: [] });
-      if (!section) return [];
-      return formatInstructions(text, section, dialect, options, range ?? section, source => parse(source, dialect), maxLength);
+    format,
+    rewrite,
+    infer(text: string): Dialect | undefined {
+      const result: Analysis = { issues: [], labels: [], ignored: [] };
+      const section = body(text, result);
+      if (section) return inferDialect(text, section, result.ignored, parse);
     },
     dispose() {
       for (const grammar of Object.values(grammars)) grammar.query.delete();

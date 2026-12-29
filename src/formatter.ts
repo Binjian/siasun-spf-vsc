@@ -3,7 +3,7 @@ import type { Span } from './analysis';
 import type { Dialect } from './catalog';
 
 export interface FormatOptions { tabSize: number; insertSpaces: boolean }
-interface Edit extends Span { newText: string }
+export interface Edit extends Span { newText: string }
 interface Token extends Span {
   type: string;
   parent: string;
@@ -104,6 +104,17 @@ function inspect(tree: Tree | null, deadline: number, visit?: (token: Token) => 
   }
 }
 
+export function editedSection(text: string, section: Span, edits: Edit[]) {
+  const parts: string[] = [];
+  let offset = section.start;
+  for (const edit of edits) {
+    parts.push(text.slice(offset, edit.start), edit.newText);
+    offset = edit.end;
+  }
+  parts.push(text.slice(offset, section.end));
+  return parts.join('');
+}
+
 export function formatInstructions(
   text: string, section: Span, dialect: Dialect, options: FormatOptions, range: Span,
   parse: (source: string) => Tree | null, maxLength: number,
@@ -163,13 +174,6 @@ export function formatInstructions(
   if (!edits.length) return [];
 
   // Verify exactly the requested edits, including partial selections.
-  const parts: string[] = [];
-  let offset = section.start;
-  for (const edit of edits) {
-    parts.push(text.slice(offset, edit.start), edit.newText);
-    offset = edit.end;
-  }
-  parts.push(text.slice(offset, section.end));
-  const after = inspect(parse(parts.join('')), deadline);
+  const after = inspect(parse(editedSection(text, section, edits)), deadline);
   return after && before.length === after.length && before.every((value, i) => value === after[i]) ? edits : [];
 }
