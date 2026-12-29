@@ -131,14 +131,14 @@ VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器
 
 **使用程序前必须由工程人员复核。** 请核对控制器版本、已安装的选件、示教点、坐标系、速度、I/O 分配及联锁条件。扩展无法验证现场安全性，也不能运行作业或将作业上传到控制器。
 
-有关服务配置和令牌管理，请参阅[管理员指南](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/deploy/VSCODE_AI.md)。[实施计划](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/public-ai-implementation-plan.md)介绍了 API 约定和发布前的检查步骤。
+有关服务配置和令牌管理，请参阅[管理员指南](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/deploy/VSCODE_AI.md)。[实施计划](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/public-ai-implementation-plan.md)介绍了 API 约定和发布前的检查步骤。
 
 ## 在 Emacs 和 Neovim 中使用
 
 独立语言服务器 `siasun-spf-lsp` 通过标准输入输出为两款编辑器提供相同的离线语言功能，只需安装一次。Linux x86-64 压缩包包含运行时、两套解析器、编辑器配置和示例。AI 命令仅在 VS Code 中可用。
 
-- [配置 Emacs 和 Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/emacs.md)
-- [配置 Neovim 内置 LSP 客户端](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/neovim.md)
+- [配置 Emacs 和 Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/emacs.md)
+- [配置 Neovim 内置 LSP 客户端](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/neovim.md)
 
 要从源码构建独立语言服务器，请使用 Node.js 26.9 或更高版本，依次运行 `npm ci` 和 `npm run package:lsp`。发行包检查步骤见 `docs/development.md`。
 
@@ -311,7 +311,7 @@ use. The extension cannot verify physical safety, run jobs or upload them
 to a controller.
 
 See the [operator guide](https://gitlab.com/siasunx1/llm-backend/-/blob/arch-migrate/deploy/VSCODE_AI.md)
-for setup and token management. The [implementation plan](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/public-ai-implementation-plan.md)
+for setup and token management. The [implementation plan](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/public-ai-implementation-plan.md)
 covers the API contract and release checks.
 
 ### Emacs and Neovim
@@ -321,8 +321,8 @@ features over stdio. One installation serves both editors. The Linux x86-64
 archive includes the runtime, both parsers, editor configurations and examples.
 The optional AI commands remain in VS Code.
 
-- [Install with Emacs and Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/emacs.md)
-- [Install with Neovim's built-in LSP client](https://github.com/Binjian/siasun-spf-vsc/blob/arch-migrate/docs/neovim.md)
+- [Install with Emacs and Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/emacs.md)
+- [Install with Neovim's built-in LSP client](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/neovim.md)
 
 In a source checkout, run `npm ci` and `npm run package:lsp` with Node.js
 26.9 or newer. See `docs/development.md` for the distribution checks.
