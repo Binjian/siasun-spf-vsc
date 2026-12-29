@@ -102,6 +102,18 @@ exports.run = async function run() {
   const modernJob = (await openJob('modern.spf', rc5.replace('MOVJ ', 'MOVJ    '))).document;
   await expectText(modernJob, rc5);
   await checkProviders(modernJob.uri, /P\[1\]/, '"ready"');
+  await execute('siasunSpf.selectDialect', 'rc4');
+  const numeric = text(modernJob);
+  assert.match(numeric, /GOTO L1\nL1/);
+  await execute('undo');
+  await expectText(modernJob, rc5);
+  await checkProviders(modernJob.uri, /P\[1\]/, '"ready"');
+  await execute('redo');
+  await expectText(modernJob, numeric);
+  await checkProviders(modernJob.uri, /VJ=/, 'L1');
+  await execute('siasunSpf.selectDialect', 'rc5');
+  assert.equal(text(modernJob), rc5, 'An immediate switch back restores the original named target');
+  await checkProviders(modernJob.uri, /P\[1\]/, '"ready"');
   const shared = await openJob('shared.SPF', '  NOP\nEND');
   await expectText(shared.document, 'NOP\nEND');
   await replace(shared, rc4);

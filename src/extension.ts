@@ -3,6 +3,7 @@ import { DidChangeConfigurationNotification, LanguageClient, TransportKind } fro
 import { registerAssistant } from './assistant';
 import { catalog, Dialect } from './catalog';
 import type { Edit, FormatOptions } from './formatter';
+import { ConversionHistory } from './history';
 import { registerSidebar } from './sidebar';
 
 const language = 'siasun-spf';
@@ -50,6 +51,7 @@ async function applyEdits(editor: vscode.TextEditor, edits: Edit[]) {
 export async function activate(context: vscode.ExtensionContext) {
   const { commands, workspace, window } = vscode;
   const files = new WeakMap<Document, FileState>();
+  const histories = new WeakMap<Document, ConversionHistory>();
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = 'siasunSpf.selectDialect';
   status.name = 'SIASUN SPF dialect';
@@ -141,6 +143,32 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   }
 
+  function followHistory(event: vscode.TextDocumentChangeEvent) {
+    const { document: doc, reason } = event;
+    const history = histories.get(doc);
+    if (!history || !event.contentChanges.length) return;
+    if (reason === undefined) return history.edited();
+    const restored = history.restore(reason === vscode.TextDocumentChangeReason.Undo ? 'undo' : 'redo', doc.getText());
+    if (!restored) return;
+    const useDefault = restored.useDefault && restored.dialect === configuredDialect(doc);
+    files.set(doc, { dialect: useDefault ? undefined : restored.dialect, assumed: restored.assumed });
+    return refreshSettings();
+  }
+
+  async function applyConversion(editor: vscode.TextEditor, edit: Edit, to: Dialect, useDefault: boolean) {
+    const doc = editor.document;
+    const file = files.get(doc);
+    const before = {
+      text: doc.getText(), dialect: dialect(doc), assumed: file?.assumed, useDefault: !file?.dialect,
+    };
+    const expected = before.text.slice(0, edit.start) + edit.newText + before.text.slice(edit.end);
+    if (!await applyEdits(editor, [edit]) || doc.isClosed || doc.getText() !== expected) return false;
+    const history = histories.get(doc) ?? new ConversionHistory();
+    history.record(before, { text: expected, dialect: to, useDefault }, edit);
+    histories.set(doc, history);
+    return true;
+  }
+
   async function selectDialect(requested?: unknown) {
     const editor = current();
     if (!editor) return;
@@ -160,21 +188,25 @@ export async function activate(context: vscode.ExtensionContext) {
     if (doc.isClosed || doc.languageId !== language) return;
     const from = dialect(doc);
     const to = choice.value === 'default' ? configuredDialect(doc) : choice.value;
+    let converted = false;
     if (from !== to && settings(doc).get('autoRewriteOnDialectChange', true) && doc.getText().trim()) {
       const version = doc.version;
-      const edits = await lsp.sendRequest<Edit[] | null>('siasunSpf/rewriteDialect',
+      const reverse = histories.get(doc)?.reverse(doc.getText(), from);
+      const edits = reverse ? [reverse] : await lsp.sendRequest<Edit[] | null>('siasunSpf/rewriteDialect',
         { uri: doc.uri.toString(), version, from, options: formatOptions(doc) });
       if (doc.isClosed || doc.languageId !== language || dialect(doc) !== from) return;
       if (doc.version !== version) {
         void window.showWarningMessage('The SPF source changed during conversion. Select the dialect again.');
         return;
       }
-      if (!edits || (edits.length > 0 && !await applyEdits(editor, edits))) {
+      if (edits?.length === 1) converted = await applyConversion(editor, edits[0], to, choice.value === 'default');
+      if (!edits || (edits.length > 0 && !converted)) {
         const reason = edits ? 'The editor could not apply the edit.' :
           'Check for unsupported instructions, syntax errors or label problems.';
         void window.showWarningMessage('Switched to ' + to.toUpperCase() + ' without rewriting. ' + reason);
       }
     }
+    if (!converted && from !== to) histories.delete(doc);
     files.set(doc, { dialect: choice.value === 'default' ? undefined : choice.value });
     await refreshSettings();
   }
@@ -200,7 +232,11 @@ export async function activate(context: vscode.ExtensionContext) {
     }),
     window.onDidChangeActiveTextEditor(updateStatus),
     window.onDidChangeVisibleTextEditors(editors => editors.forEach(formatOnShow)),
-    workspace.onDidCloseTextDocument(doc => files.delete(doc)),
+    workspace.onDidChangeTextDocument(followHistory),
+    workspace.onDidCloseTextDocument(doc => {
+      files.delete(doc);
+      histories.delete(doc);
+    }),
     workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('siasunSpf.dialect') || event.affectsConfiguration('siasunSpf.diagnostics')) {
         return refreshSettings();
