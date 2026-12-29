@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Default to four spaces per indentation level in SPF files. Block snippets and formatting follow your SPF editor settings, even in files with mixed indentation.
+- Tidy RC5 expressions and RC4 offsets, separate inline comments from code and trim trailing whitespace on instructions.
+
 ## 0.3.3
 
 - Switch between Knowledge, Coding, Template and Analysis above the message box. Each tab keeps its own draft, controller choice and conversation while replies continue in the background.
