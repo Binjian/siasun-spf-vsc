@@ -42,15 +42,25 @@ function rc5LineLevel(token: Token, labels: number[]): number {
 }
 
 function spacing(left: Token, right: Token, gap: string, dialect: Dialect): string {
-  if (right.type === 'comment' || right.type === 'studComment') return gap;
+  // Leave extra alignment before an inline comment, but separate it from code.
+  if (right.type === 'comment' || right.type === 'studComment') return /^ {2,}$/.test(gap) ? gap : '  ';
   if (dialect === 'rc4') {
+    if (right.type === ',') return '';
+    if (left.type === ',') return ' ';
     // Some legacy parameters are single tokens ending in '=' (e.g. VJ=).
-    if (left.type.endsWith('=') || right.type === '=' ||
+    if (left.type === '#' || left.type.endsWith('=') || right.type === '=' ||
         left.parent === 'comparison_operator' || right.parent === 'comparison_operator') return '';
   } else {
     const operator = /^(assignOp|relationOp|arithOp|logicOp|shiftOp)$/;
-    if (operator.test(left.parent) || operator.test(right.parent)) return ' ';
-    if (left.type === '-' && left.parent === 'number') return '';
+    if (operator.test(left.parent) || operator.test(right.parent) || left.type === ':' || right.type === ':') return ' ';
+    if (left.type === '-' && (left.parent === 'number' || left.parent === 'forExp')) return '';
+    if (left.type === '(' || right.type === ')' || left.type === '[' || right.type === ']' ||
+        left.type === '.' || right.type === '.') return '';
+    // Separate standalone file operands (ARCON [1] [2]) from subscripts (PR[I[1]]).
+    if (right.type === '[') {
+      const standalone = right.parent === 'arcFile' || /^(LASERWELDON|LASERWELDOFF|LSENSORTRACKON)$/.test(left.type);
+      return standalone ? ' ' : '';
+    }
   }
   return gap ? ' ' : '';
 }
@@ -107,6 +117,28 @@ export function formatInstructions(
   const deadline = Date.now() + 1000;
   let length = text.length;
   let previous: Token | undefined;
+
+  function selected(from: number, to: number) {
+    const start = section.start + from;
+    return start >= range.start && start < range.end && section.start + to <= range.end;
+  }
+
+  function replace(from: number, to: number, newText: string) {
+    length += newText.length - (to - from);
+    edits.push({ start: section.start + from, end: section.start + to, newText });
+  }
+
+  // Only scan the gap from the last leaf to the next line start or EOF.
+  // RC4 can also have whitespace-only lines in that gap.
+  function trimLineEnds(from: number, to: number) {
+    if (from >= to) return;
+    for (const match of source.slice(from, to).matchAll(/[ \t]+/g)) {
+      const start = from + match.index;
+      const end = start + match[0].length;
+      if (selected(start, end)) replace(start, end, '');
+    }
+  }
+
   const before = inspect(parse(source), deadline, token => {
     // Only edit horizontal gaps between leaves. A multiline string or comment
     // is a single leaf, so all its contents and line endings remain intact.
@@ -117,21 +149,18 @@ export function formatInstructions(
     // A selection can start inside a label body.
     const level = leading && dialect === 'rc5' ? rc5LineLevel(token, labelLevels) : token.level;
     const gapStart = leading ? lineStart : left.end;
-    const start = section.start + gapStart;
-    const end = section.start + token.start;
-    if (start < range.start || end > range.end || start === range.end) return true;
+    if (leading) trimLineEnds(left?.end ?? 0, lineStart);
+    if (!selected(gapStart, token.start)) return true;
     const gap = source.slice(gapStart, token.start);
     if (!/^[ \t]*$/.test(gap)) return false;
     if (leading && unit.length * level > maxLength) return false;
     const newText = leading ? unit.repeat(level) : spacing(left, token, gap, dialect);
-    if (newText !== gap) {
-      length += newText.length - gap.length;
-      if (length > maxLength) return false;
-      edits.push({ start, end, newText });
-    }
-    return true;
+    if (newText !== gap) replace(gapStart, token.start, newText);
+    return length <= maxLength;
   });
-  if (!before || !edits.length) return [];
+  if (!before) return [];
+  trimLineEnds(previous?.end ?? 0, source.length);
+  if (!edits.length) return [];
 
   // Verify exactly the requested edits, including partial selections.
   const parts: string[] = [];

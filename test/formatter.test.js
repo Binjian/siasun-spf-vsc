@@ -9,6 +9,7 @@ let analyzer;
 test.before(async () => { analyzer = await createAnalyzer(); });
 test.after(() => analyzer.dispose());
 const spaces = { tabSize: 2, insertSpaces: true };
+const defaults = { tabSize: 4, insertSpaces: true };
 
 function check(dialect, source, expected, options = spaces, range) {
   const edits = analyzer.format(source, dialect, options, range);
@@ -51,6 +52,50 @@ test('RC5 nests loops and conditional blocks, distinguishing binary minus and ne
     '      I[2] = I[2] - -1', '    ELSE', '      I[2] = I[2] * -2', '    ENDIF',
     '    BREAK', '  ENDWHILE', 'ENDFOR', 'END',
   ].join('\n'));
+});
+
+test('RC5 normalizes mixed indentation, nested indexes, parentheses and signed operands', () => {
+  check('rc5', [
+    '  NOP', '\tLABEL "loop"', '   FOR I [ 1 ]=3 I [ 1 ] >= 1 STEP - 1',
+    '\t IF I [ 1 ] == 2', ' I [ I [ 1 ] ]= ( ( PR [ 2 ] . x + 1 )*- 2 )>>1',
+    '     ELSE', '\t\tPR [ 1 ]. z= - 1', 'ENDIF', '  ENDFOR', '  END',
+  ].join('\n'), [
+    'NOP', 'LABEL "loop"', '    FOR I[1] = 3 I[1] >= 1 STEP -1',
+    '        IF I[1] == 2', '            I[I[1]] = ((PR[2].x + 1) * -2) >> 1',
+    '        ELSE', '            PR[1].z = -1', '        ENDIF', '    ENDFOR', 'END',
+  ].join('\n'), defaults);
+});
+
+test('RC5 keeps required separators for standalone bracketed operands and motion suffixes', () => {
+  check('rc5', [
+    'NOP', 'LASERWELDON [ 1 ]', 'LSENSORTRACKON [ 1 ] OFFY=0 OFFZ=- 3',
+    'MOVJ P [ 1 ] V=20 ACC=50 FINE:ARCON[ 1 ][ 2 ]', 'END',
+  ].join('\n'), [
+    'NOP', 'LASERWELDON [1]', 'LSENSORTRACKON [1] OFFY = 0 OFFZ = -3',
+    'MOVJ P[1] V = 20 ACC = 50 FINE : ARCON [1] [2]', 'END',
+  ].join('\n'));
+});
+
+test('RC4 separates offset values and inline comments while keeping compact parameters', () => {
+  check('rc4', [
+    'NOP  ', 'IF THEN I1 = 1', '\tTF # 2', ' \t ', 'MOVJ P1 VJ= 20 OFFSET= 0 ,1,2 ,  3;  keep   me  ',
+    'ADD I1 1 // increment', 'ENDIF\t', 'END  ',
+  ].join('\r\n'), [
+    'NOP', 'IF THEN I1=1', '    TF #2', '', '    MOVJ P1 VJ=20 OFFSET=0, 1, 2, 3  ;  keep   me  ',
+    '    ADD I1 1  // increment', 'ENDIF', 'END',
+  ].join('\r\n'), defaults);
+});
+
+test('trailing whitespace is removed only from selected code, including the last instruction', () => {
+  const header = '#JOB\r\nNAME = test   \r\n#INST\r\n';
+  const footer = '\r\n#PARAM\r\nX = 0  \r\n';
+  const literal = '"first  \r\n  [ 2 ] + 3  "';
+  const source = header + ['NOP   ', '// Keep   ', 'SET S[1] ' + literal + '  \t', 'I[1]=1   ', 'END \t'].join('\r\n') + footer;
+  check('rc5', source, header + [
+    'NOP', '// Keep   ', 'SET S[1] ' + literal, 'I[1] = 1', 'END',
+  ].join('\r\n') + footer);
+  check('rc5', source, source.replace('I[1]=1   ', 'I[1] = 1'), defaults,
+    { start: source.indexOf('I[1]'), end: source.indexOf('END') });
 });
 
 test('RC5 indents each label body once, including comments and inline jumps', () => {
