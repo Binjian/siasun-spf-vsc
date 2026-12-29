@@ -15,7 +15,7 @@ npm run package
 
 The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.3.4.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
-To develop interactively, open this folder as a workspace and press **F5**. Try both files in [examples](../examples). Select the matching dialect in the status bar. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
+To develop interactively, open this folder as a workspace and press **F5**. Open both counters in [examples](../examples) and check that the status bar detects each dialect. Use a copy to test switching dialects and undoing the rewrite. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
 The automated editor tests use temporary profiles and a temporary workspace. Run them with a desktop VS Code installation. Set `CODE_EXECUTABLE` to the editor binary and `CODE_CLI` to its CLI if they are outside the standard Linux location and PATH. On headless Linux, prefix each test command with `xvfb-run -a`.
 

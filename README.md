@@ -10,7 +10,7 @@ AI 功能默认关闭。连接兼容的 `llm-backend` 服务后，可以查询�
 
 1. 在 VS Code 1.96 或更高版本中安装 **SPF Assistant for SIASUN**，也可以在终端运行 `code --install-extension robot-tools.siasun-spf`。要离线安装，请从 [GitHub Releases](https://github.com/Binjian/siasun-spf-vsc/releases) 下载 VSIX 文件，再选择 **扩展 → … → 从 VSIX 安装…**。
 2. 打开 `.spf` 或 `.txt` 文件，或在命令面板中运行 **SIASUN SPF: New Program**。新程序包含 `NOP`、一行可编辑的注释和 `END`。
-3. 查看状态栏中的 **SPF RC5**。编写 RC4 程序时，点击它并选择 **RC4**。此设置仅对当前文件生效，关闭文件后失效。要更改默认版本，请在用户或工作区设置中将 `siasunSpf.dialect` 设为 `rc4` 或 `rc5`。
+3. 查看状态栏中的 **SPF RC4** 或 **SPF RC5**。如果无法确定版本，扩展会采用 RC5 并显示 **SPF RC5 (assumed)**。悬停可查看提示。点击此处切换版本时，扩展默认会改写当前文件的指令。
 4. 在行首输入指令名，按 **Ctrl+Space** 查看补全建议。插入代码片段后，按 **Tab** 在操作数之间切换。将鼠标悬停在指令上可查看用法。在跳转目标上按 **F12** 可转到标签定义，也可以在“大纲”中浏览标签。
 
 扩展会把 `.spf`、`.SPF`、`.txt` 和 `.TXT` 文件都识别为 SPF 程序。如果打开的是普通文本文件，请点击状态栏中的语言模式，选择 **纯文本（Plain Text）**。
@@ -28,14 +28,27 @@ END
 
 试着只把 `GOTO "count"` 改成 `GOTO "other"`，保留原来的 `LABEL "count"`。“问题”面板会提示找不到对应的标签。
 
-`.spf` 和 `.txt` 文件都可以使用 RC4 或 RC5 语法。编辑器不会自动推断控制器版本，切换版本也不会改写源码。下表对比了两种语法的写法。
+## 识别和切换控制器版本
+
+在 VS Code 中以 **SIASUN SPF** 模式打开 `.spf` 或 `.txt` 文件时，扩展根据指令推断版本。识别结果仅对当前文件生效，关闭文件后失效。选择 **Use configured default** 可让当前文件跟随 `siasunSpf.dialect`。更改该设置不会批量改写已打开的文件。使用独立语言服务器时，仍由客户端指定版本。
+
+以下两项设置默认为 `true`，可分别在用户或工作区设置中改为 `false`。
+
+- `siasunSpf.autoFormatOnOpen` 在打开文件时按识别出的版本格式化一次。关闭此项后仍会识别版本。
+- `siasunSpf.autoRewriteOnDialectChange` 在手动切换当前文件的 RC4 和 RC5 版本时转换指令。如果只想更改语法检查和补全所用的版本，请先关闭此项。
+
+每次自动编辑都可以一次撤销。扩展不会主动保存文件，VS Code 的自动保存设置仍然生效。转换支持常见的赋值、算术、数字 I/O、条件跳转和基本运动指令。转为 RC4 时，扩展会为带引号的标签分配数字编号，并同步更新跳转目标。下表中 `MOVJ` 和 `MOVL` 的 `CNT=0` 对应 `FINE`。
 
 | 操作 | RC4 | RC5 |
 | --- | --- | --- |
 | 初始化计数器 | `SET I1 0` | `I[1] = 0` |
 | 计数器加 1 | `ADD I1 1` | `I[1] = I[1] + 1` |
-| 定义标签 | `L10` | `LABEL "count"` |
-| 满足条件时跳转 | `IF I1<3 L10` | `IF I[1] < 3 : GOTO "count"` |
+| 定义标签 | `L10` | `LABEL "L10"` |
+| 满足条件时跳转 | `IF I1<3 L10` | `IF I[1] < 3 : GOTO "L10"` |
+| 关节运动 | `MOVJ P1 VJ=20 ACC=50 CNT=0` | `MOVJ P[1] V = 20 ACC = 50 FINE` |
+| 直线运动 | `MOVL PR2 VL=50 ACC=50 CNT=0` | `MOVL PR[2] V = 50 ACC = 50 FINE` |
+
+遇到不支持的指令、语法错误、重复标签或找不到跳转目标时，扩展仍会切换版本，但会发出警告并保留全部原文。**使用前请复核转换结果。** 语法和标签检查无法确认两个控制器上的执行效果相同。
 
 ## 本地检查
 
@@ -106,7 +119,7 @@ VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器
 
 点击左上角的时钟图标可查看当前标签页的历史对话。选择会话继续对话，点击 **加载更多** 查看更早的记录，或点击 **删除** 并确认删除。点击右上角的 **＋** 可在当前页开始新对话。未完成的回复也可能保存在历史记录中。
 
-侧边栏实时显示的内容尚未校验。只有在草稿生成完毕并通过所选控制器版本的校验后，才能点击 **在未保存的 SPF 文件中打开**。扩展不会修改当前文档。
+侧边栏实时显示的内容尚未校验。只有在草稿生成完毕并通过所选控制器版本的校验后，才能点击 **在未保存的 SPF 文件中打开**。打开草稿不会修改当前文档。
 
 ### 单次问答与程序生成
 
@@ -158,7 +171,7 @@ The extension treats `.txt` and `.TXT` files as SPF source, just like `.spf` and
 
 1. In VS Code 1.96 or later, run `code --install-extension robot-tools.siasun-spf` or download the VSIX from [GitHub Releases](https://github.com/Binjian/siasun-spf-vsc/releases) and choose **Extensions → … → Install from VSIX…**.
 2. Open a `.spf` or `.txt` file. To start from scratch, run **SIASUN SPF: New Program** from the Command Palette. The starter contains only `NOP`, an editable comment and `END`.
-3. Check **SPF RC5** in the status bar. Click it to select RC4 for a legacy job. This changes the active document until closed. Set `siasunSpf.dialect` to `rc4` or `rc5` in user or workspace settings for a persistent default.
+3. Check **SPF RC4** or **SPF RC5** in the status bar. If detection is inconclusive, the extension uses RC5 and shows **SPF RC5 (assumed)**. Hover for an explanation. Clicking the indicator to switch dialects rewrites the current file's instructions by default.
 4. Type an instruction at the start of a line, press **Ctrl+Space** and use **Tab** to move through its operands. Hover over an instruction for help. Press **F12** on a jump target to find its label, or browse labels in Outline.
 
 Try this RC5 counter in a scratch file. It uses an integer register and contains no motion or output commands.
@@ -174,14 +187,29 @@ END
 
 Change `GOTO "count"` to `GOTO "other"` and leave `LABEL "count"` unchanged. The Problems panel will warn you that the target has no matching label.
 
-You can select either dialect for both file extensions. The editor never guesses the dialect or rewrites source when you switch it.
+### Detecting and switching dialects
+
+When you open a `.spf` or `.txt` file in **SIASUN SPF** mode, the VS Code extension detects the dialect from its instructions and keeps it until you close the file. Choose **Use configured default** to follow `siasunSpf.dialect` instead. Changing that setting leaves the text of open files unchanged. Standalone language server clients still supply the dialect.
+
+Both settings below default to `true`. Set either to `false` in user or workspace settings to turn it off.
+
+- `siasunSpf.autoFormatOnOpen` formats the file once on open. Detection still runs when this setting is off.
+- `siasunSpf.autoRewriteOnDialectChange` converts instructions when you explicitly switch the file between RC4 and RC5. Turn this off first if you only want to change the dialect for language features.
+
+You can undo each automatic edit in one step. The extension does not save the file itself. VS Code's Auto Save settings still apply.
+
+Conversion covers common assignments, arithmetic, digital I/O, branches and basic motion instructions. When converting to RC4, the extension assigns numbers to quoted labels and updates jumps to match. For ordinary `MOVJ` and `MOVL` commands, the converter maps `CNT=0` to `FINE` and vice versa.
 
 | Operation | RC4 | RC5 |
 | --- | --- | --- |
 | Initialize a counter | `SET I1 0` | `I[1] = 0` |
 | Increment it | `ADD I1 1` | `I[1] = I[1] + 1` |
-| Define a label | `L10` | `LABEL "count"` |
-| Branch to it | `IF I1<3 L10` | `IF I[1] < 3 : GOTO "count"` |
+| Define a label | `L10` | `LABEL "L10"` |
+| Branch to it | `IF I1<3 L10` | `IF I[1] < 3 : GOTO "L10"` |
+| Joint move | `MOVJ P1 VJ=20 ACC=50 CNT=0` | `MOVJ P[1] V = 20 ACC = 50 FINE` |
+| Linear move | `MOVL PR2 VL=50 ACC=50 CNT=0` | `MOVL PR[2] V = 50 ACC = 50 FINE` |
+
+If an instruction is unsupported, syntax is invalid or labels are duplicate or unresolved, the extension switches dialects, warns you and leaves the entire source unchanged. **Review conversions before use.** Syntax and label checks cannot confirm equivalent behavior on the two controllers.
 
 ### Local checks
 
@@ -274,7 +302,7 @@ history as partial turns.
 
 The sidebar presents streamed text as unverified. **Open as unsaved SPF** is
 available only for completed drafts with successful validation for the chosen
-dialect. The extension never applies changes to your active document.
+dialect. Opening a draft leaves your active document unchanged.
 
 #### Ask About SPF and Draft Program
 

@@ -21,11 +21,17 @@ formatting for both RC4 and RC5. Marketplace publication is a separate step.
    document or selected range. Honor the editor's indentation settings and
    preserve strings, comments, line endings and metadata. Reparse the result
    and discard edits if the program structure or non-whitespace tokens change.
-4. **Package for desktop VS Code.** Include the client, server, dependencies
+4. **Detect and switch dialects in VS Code.** On opening a `.spf` or `.txt`
+   file in SIASUN SPF mode, infer its dialect from the instructions and
+   offer a status bar hint if RC5 is assumed. Format once on open. On an
+   explicit dialect switch, check syntax and labels before and after
+   conversion. Apply edits only to the matching document version.
+   Standalone clients still choose their own dialect.
+5. **Package for desktop VS Code.** Include the client, server, dependencies
    and grammars in one VSIX. Standard VS Code [formatter settings](../README.md#formatting)
    control formatting on save. Existing dialect and diagnostic settings carry
    over from 0.1.1.
-5. **Distribute the server independently.** [Package the standalone executable](development.md#standalone-language-server)
+6. **Distribute the server independently.** [Package the standalone executable](development.md#standalone-language-server)
    and verify the example configurations in [Emacs](emacs.md) and [Neovim](neovim.md).
    Return plain text completions when a client lacks snippet support.
 
@@ -36,7 +42,10 @@ the source build and the packaged extension in an isolated editor profile.
 
 | Check | Expected result |
 | --- | --- |
-| Open an RC4 and an RC5 file offline | Each file uses its selected dialect. Completions, hover help, labels and Outline work without duplicate results. |
+| Open RC4 and RC5 files offline in VS Code | The status bar detects each dialect. Completions, hover help, labels and Outline work without duplicate results. |
+| Open a file containing only `NOP` and `END` | **SPF RC5 (assumed)** appears with a tooltip even when the configured default is RC4. |
+| Switch between RC4 and RC5 | One Undo restores supported source. Unsupported instructions trigger a warning and leave the source intact. |
+| Disable `siasunSpf.autoFormatOnOpen` or `siasunSpf.autoRewriteOnDialectChange` | The corresponding edit is skipped. Dialect detection and selection still work. |
 | Edit an invalid instruction or jump | Problems refresh after edits. Fixing the issue or disabling diagnostics clears it. |
 | Format nested blocks, jumps and inline conditions | Indentation follows syntax. A second run produces no edits. |
 | Format a selection in a job with Unicode, CRLF and quoted section markers | Changes stay in the requested range and preserve strings and exported job data. |
