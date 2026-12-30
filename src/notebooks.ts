@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Dialect } from './catalog';
 import { Kernel, KernelOutput, listKernels, savedDialect } from './notebookKernel';
 import { notebookJob } from './notebookLanguage';
+import { Access, verifyAccess } from './notebookAccess';
 
 type Book = vscode.NotebookDocument;
 type Cell = vscode.NotebookCell;
@@ -44,13 +45,16 @@ function requireTrust() {
 
 export class Session {
   kernel?: Kernel;
+  readonly disposables: vscode.Disposable[] = [];
+  draft?: RecordedCell & { source: string };
   readonly jobs = new Map<string, RecordedCell>();
   last?: RecordedCell & { jobs: Map<string, RecordedCell> };
   private queue = Promise.resolve();
   private generation = 0;
   private closed = false;
 
-  constructor(readonly book: Book, readonly dialect: Dialect, readonly controller: vscode.NotebookController) {}
+  constructor(readonly book: Book, readonly dialect: Dialect, readonly controller: vscode.NotebookController,
+    readonly access: Access | undefined, private readonly invalidate: () => void) {}
 
   private async rememberDialect() {
     const { metadata } = this.book;
@@ -86,9 +90,11 @@ export class Session {
             await this.rememberDialect();
             if (!valid()) break;
             this.kernel = new Kernel(notebookPython(this.book));
-            await this.kernel.request('start', { dialect: this.dialect });
+            await this.kernel.request('start', { dialect: this.dialect, ...this.access?.permissions });
           }
+          if (this.access) await verifyAccess(this.access);
           if (!valid()) break;
+          requireTrust();
           if (doc.isClosed || doc.version !== version) throw new Error('SPF cell changed. Run it again.');
           const code = doc.getText();
           const reply = await this.kernel.request('execute', { code, cellId: doc.uri.fragment });
@@ -102,7 +108,8 @@ export class Session {
             }
             for (const item of reply.outputs) {
               if (!('data' in item)) continue;
-              const result = item.data['application/json'] as { kind?: string; isolated?: boolean } | undefined;
+              const result = item.data['application/json'] as { kind?: string; isolated?: boolean; source?: string } | undefined;
+              if (result?.kind === 'guidance' && result.source) this.draft = { cell, version, source: result.source };
               if (result?.kind === 'execution' && !result.isolated) {
                 this.last = { cell, version, jobs: new Map(this.jobs) };
               }
@@ -117,7 +124,7 @@ export class Session {
             await execution.replaceOutput([output({
               ename: 'SPF', evalue: error instanceof Error ? error.message : 'Kernel unavailable.', traceback: [],
             })]);
-            await this.disposeKernel();
+            if (valid()) this.invalidate();
           }
           break;
         } finally {
@@ -133,7 +140,7 @@ export class Session {
 
   async interrupt() {
     this.generation++;
-    if (this.kernel?.busy) await this.kernel.request('interrupt').catch(() => this.disposeKernel());
+    if (this.kernel?.busy) await this.kernel.request('interrupt').catch(() => this.invalidate());
   }
 
   private async disposeKernel() {
@@ -146,6 +153,7 @@ export class Session {
 
   async dispose() {
     this.closed = true;
+    for (const disposable of this.disposables) disposable.dispose();
     await this.disposeKernel();
   }
 }
@@ -155,7 +163,7 @@ export function registerNotebooks(context: vscode.ExtensionContext, refresh: () 
   const closing = new Set<Promise<void>>();
   const controllers: vscode.NotebookController[] = [];
 
-  function select(book: Book, controller?: vscode.NotebookController, target?: Dialect) {
+  function select(book: Book, controller?: vscode.NotebookController, target?: Dialect, access?: Access) {
     const old = sessions.get(book);
     if (old && old.controller === controller && target === old.dialect) return old;
     sessions.delete(book);
@@ -164,17 +172,19 @@ export function registerNotebooks(context: vscode.ExtensionContext, refresh: () 
       closing.add(done);
       void done.finally(() => closing.delete(done));
     }
-    const session = controller && target && new Session(book, target, controller);
+    const session: Session | undefined = controller && target && new Session(book, target, controller, access, () => {
+      if (sessions.get(book) === session) reset(book);
+    });
     if (session) sessions.set(book, session);
     if (session || old) refresh();
     return session;
   }
 
-  function reset(book: Book) {
+  function reset(book: Book, access?: Access) {
     const old = sessions.get(book);
     if (!old) throw new Error('Select a local SIASUN SPF notebook kernel first.');
     select(book);
-    return select(book, old.controller, old.dialect)!;
+    return select(book, old.controller, old.dialect, access)!;
   }
 
   function active() {

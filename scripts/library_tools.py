@@ -109,7 +109,7 @@ def snapshot(request, manifest, sdk, metadata):
         "hashes": {str(path): digest(path) for path in files},
     }
     raw = json.dumps(inputs, sort_keys=True, allow_nan=False).encode()
-    return hashlib.sha256(raw).hexdigest(), sorted(map(str, files | directories))
+    return hashlib.sha256(raw).hexdigest(), sorted(map(str, files | directories)), inputs["hashes"]
 
 
 def authorize(source, request):
@@ -210,7 +210,7 @@ def execute(request, report):
         )
         report["imports"] = list(library_imports(source))
         return
-    if mode not in ("inspect-libraries", "run-libraries"):
+    if mode not in ("inspect-sdk", "inspect-libraries", "run-libraries"):
         raise ValueError("Unknown library command.")
     running = mode == "run-libraries"
     if running:
@@ -220,12 +220,15 @@ def execute(request, report):
         raise ValueError("Choose an absolute SDK manifest path.")
     sdk = load_libraries(manifest, link=request.get("link"))
     metadata = catalog(sdk)
-    stamp, files = snapshot(request, manifest, sdk, metadata)
+    stamp, files, hashes = snapshot(request, manifest, sdk, metadata)
     if running and stamp != request["fingerprint"]:
         raise ValueError(
             "Source, settings or SDK changed. Inspect the libraries again."
         )
     report.update(libraries=metadata, files=files, fingerprint=stamp)
+    if mode == "inspect-sdk":
+        report["hashes"] = hashes
+        return
     report["imports"] = list(library_imports(source))
     program = compile_plus_program(source, dialect, libraries=sdk, **options)
     if running:

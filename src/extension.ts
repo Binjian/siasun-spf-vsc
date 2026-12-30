@@ -17,6 +17,7 @@ import { notebookFor, registerNotebooks, Notebooks } from './notebooks';
 import { registerNotebookDebug } from './notebookDebug';
 import { registerNotebookConversion } from './notebookConversion';
 import { registerNotebookSend } from './notebookSend';
+import { registerNotebookActions } from './notebookActions';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -164,8 +165,9 @@ export async function activate(context: vscode.ExtensionContext) {
           const profiles = config.get<Record<string, { aliases?: object }>>('profiles', {});
           const profileNames = doc?.languageId === plusId || doc?.languageId === 'spf'
             ? Object.values(profiles).flatMap(p => Object.keys(p?.aliases ?? {})) : [];
-          return { dialect: dialect(doc), diagnostics: config.get('diagnostics', true), profileNames,
-            libraryCatalog: doc && libraries.current(doc) };
+          const book = doc && notebookFor(doc);
+          const libraryCatalog = book ? notebooks.sessions.get(book)?.access?.catalog : doc && libraries.current(doc);
+          return { dialect: dialect(doc), diagnostics: config.get('diagnostics', true), profileNames, libraryCatalog };
         })),
       },
     },
@@ -383,6 +385,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const libraries = registerLibraryCommands(vscode, context, () => {
     if (lsp.isRunning()) return lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
   });
+  registerNotebookActions(context, notebooks, libraries);
   registerGuidance(vscode, context, dialect, (doc, target, candidate) => lsp.sendRequest('siasunSpf/guidanceInfo', {
     uri: doc.uri.toString(), version: doc.version, dialect: target, candidate,
   }), undefined, undefined, libraries.current);

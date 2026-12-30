@@ -38,13 +38,14 @@ export type LibraryCatalog = Record<string, {
   functions: Record<string, LibraryAPI>;
 }>;
 export interface LibraryRequest extends Omit<HostRequest, 'mode'> {
-  mode: 'inspect-libraries' | 'run-libraries' | 'check-libraries';
+  mode: 'inspect-sdk' | 'inspect-libraries' | 'run-libraries' | 'check-libraries';
   manifest?: string;
   link?: 'static' | 'dynamic';
   libraries?: LibraryCatalog;
   fingerprint?: string;
 }
 export interface LibraryReport {
+  hashes?: Record<string, string>;
   libraries?: LibraryCatalog;
   imports?: string[];
   files?: string[];

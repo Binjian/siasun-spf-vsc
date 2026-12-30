@@ -8,6 +8,8 @@ import { plusId } from './plus';
 
 type Document = VSCode.TextDocument;
 type Review = {
+  manifest: string;
+  link: 'static' | 'dynamic';
   catalog: LibraryCatalog;
   dialect: Dialect;
   watcher: VSCode.FileSystemWatcher;
@@ -19,7 +21,7 @@ function affectsSdk(file: string, paths: readonly string[]) {
   return paths.some(s => file === s || file.startsWith(s + path.sep));
 }
 
-function describe(catalog: LibraryCatalog) {
+export function describe(catalog: LibraryCatalog) {
   return Object.entries(catalog).flatMap(([owner, lib]) => [
     owner + ' · ' + lib.language + ' · ' + lib.link,
     ...Object.entries(lib.functions).map(([name, fn]) => '  ' + signature(owner, name, fn).label),
@@ -38,7 +40,7 @@ function trace(report: LibraryReport) {
 
 export function registerLibraryCommands(
   vscode: typeof VSCode, context: VSCode.ExtensionContext, refresh: () => void | Promise<void>, tool = runLibraryTool,
-): { current(doc: Document): LibraryCatalog | undefined } {
+) {
   const { commands, window, workspace } = vscode;
   const reviews = new Map<Document, Review>();
   const diagnostics = vscode.languages.createDiagnosticCollection(title);
@@ -169,7 +171,7 @@ export function registerLibraryCommands(
       const catalog = libraryCatalog(inspection.libraries);
       if (catalog) {
         files = [...new Set([manifest, ...(inspection.files ?? [])])];
-        reviews.set(doc, { catalog, dialect, watcher, files });
+        reviews.set(doc, { catalog, dialect, watcher, files, manifest, link });
         watcher = undefined; // The review owns this watcher until invalidation.
         void refresh();
         output.appendLine(description + '\n' + describe(catalog) + '\n');
@@ -234,5 +236,9 @@ export function registerLibraryCommands(
       }
     }),
   );
-  return { current };
+  function reviewed(dialect: Dialect) {
+    return [...reviews].filter(([doc, review]) => review.dialect === dialect && current(doc))
+      .map(([doc, { manifest, link }]) => ({ doc, manifest, link }));
+  }
+  return { current, reviewed };
 }

@@ -143,6 +143,24 @@
     ],
     "commands": [
       {
+        "command": "siasunSpf.configureNotebook",
+        "title": "Review Notebook SDK and HOST Permissions",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.insertGuidance",
+        "title": "Insert Offline Guidance Prompt",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.copyNotebookDraft",
+        "title": "Copy Latest Guidance Draft to New Cell",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
         "command": "siasunSpf.toNotebook",
         "title": "Create Notebook from SPF or SPF+ Source",
         "category": "SIASUN SPF",
