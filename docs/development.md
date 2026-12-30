@@ -13,6 +13,10 @@ npm test
 npm run package
 ```
 
+`npm test` runs at most two test files at a time. Starting many WebAssembly
+parsers at once can exhaust the editor's 150 ms parsing deadline on a busy
+machine. The tests use the same deadline as the editor.
+
 Set `SPF_TEST_PYTHON` to an interpreter with the matching parser wheel before running
 `npm test` to exercise the four optional Python checks. They invoke the same isolated
 script used by the editor. No Python installation is needed for the WebAssembly or LSP tests.
