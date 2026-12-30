@@ -11,7 +11,8 @@ const archive = `siasun-spf-lsp-${version}-${process.platform}-${process.arch}.t
 fs.writeFileSync(path.join(dist, 'README.txt'), `SIASUN SPF language server ${version} for ${process.platform} ${process.arch}
 
 Start with docs/emacs.md or docs/neovim.md. Both editors use the same
-${binary} executable. It embeds Node.js and the RC4 and RC5 parsers.
+${binary} executable. It embeds Node.js and the RC4, RC5, job and SPF+ parsers.
+Use language ID siasun-spf-plus for SPF+ authoring sources.
 Your editor starts it with --stdio. Use --version to check the installation.
 
 The examples directory includes editor configurations and two counter jobs.

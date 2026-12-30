@@ -167,6 +167,25 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.deepEqual(labels.map(item => item.label), ['"loop"']);
   assert.equal(labels[0].textEdit.range.end.character, 8);
 
+  const main = 'file:///jobs/main.spf';
+  const wrapper = '#JOB\n#INST\nNOP\nMOVJ P[1] V=20 ACC=50 FINE\nCALL legacy.spf\nEND\n#PARAM\nP1=0 1 2';
+  assert.deepEqual((await open(main, wrapper)).diagnostics, []);
+  const navigate = (uri, line, character) => rpc.sendRequest('textDocument/definition', {
+    textDocument: { uri }, position: { line, character },
+  });
+  assert.equal((await navigate(main, 4, 6))[0].uri, legacy);
+  assert.equal((await navigate(main, 3, 6))[0].range.start.line, 7);
+  const plus = 'file:///jobs/main.spfplus';
+  const ready = nextIssues(plus);
+  await rpc.sendNotification('textDocument/didOpen', {
+    textDocument: { uri: plus, version: 1, languageId: 'siasun-spf-plus',
+      text: 'ALIAS count = I[1]\nREPEAT 2\n count += 1\nENDREPEAT' },
+  });
+  assert.deepEqual((await ready).diagnostics, []);
+  assert.equal((await navigate(plus, 2, 3))[0].range.start.line, 0);
+  assert.equal(await rpc.sendRequest('siasunSpf/rewriteDialect', { uri: plus, version: 1, from: 'rc5', options }), null);
+  assert.deepEqual(await rpc.sendRequest('textDocument/formatting', { textDocument: { uri: plus }, options }), []);
+
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');
   await rpc.sendNotification('exit');

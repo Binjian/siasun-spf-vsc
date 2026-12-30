@@ -5,13 +5,15 @@ import { Edit, editedSection, formatInstructions, FormatOptions } from './format
 import { inferDialect } from './inference';
 import { rewriteInstructions } from './rewrite';
 import { instructions, maxLength } from './sections';
+import { indexJob, indexNative, Site } from './symbols';
+import { indexPlus } from './plus';
 
 export { maxLength };
 
 // web-tree-sitter (string input) and VS Code both use UTF-16 offsets.
 export interface Span { start: number; end: number }
 export interface Issue extends Span {
-  kind: 'syntax' | 'label' | 'limit';
+  kind: 'syntax' | 'label' | 'limit' | 'job' | 'symbol';
   message: string;
 }
 export interface Label extends Span { name: string; definition: boolean }
@@ -20,6 +22,9 @@ export interface Analysis {
   issues: Issue[];
   labels: Label[];
   ignored: Span[];
+  sites?: Site[];
+  jobIssues?: Issue[];
+  indirect?: Set<string>;
 }
 
 function syntaxHint(line: string, dialect: Dialect, missing?: string): string {
@@ -89,22 +94,44 @@ function body(text: string, result: Analysis): Span | undefined {
 export async function createAnalyzer() {
   await Parser.init();
   const parser = new Parser();
-  async function load(dialect: Dialect, labels: string) {
+  async function load(dialect: Dialect | 'job' | 'plus', labels = '') {
     const language = await Language.load(path.join(__dirname, '../parsers', dialect + '.wasm'));
     const query = new Query(language, '(ERROR) @error (MISSING) @missing ' + labels);
     return { language, query };
   }
   const grammars = {
+    job: await load('job'),
+    plus: await load('plus'),
     rc4: await load('rc4', '(label_definition) @definition (goto_target) @jump'),
     rc5: await load('rc5', '(labelExp (STRING) @definition) (gotoExp (STRING) @jump)'),
   };
 
-  function parse(source: string, dialect: Dialect) {
+  function parse(source: string, dialect: keyof typeof grammars) {
     parser.setLanguage(grammars[dialect].language);
     const deadline = Date.now() + 150;
     const tree = parser.parse(source, null, { progressCallback: () => Date.now() > deadline });
     if (!tree) parser.reset();
     return tree;
+  }
+
+  function analyzePlus(text: string, profileNames: ReadonlySet<string> = new Set()): Analysis {
+    const result: Analysis = { issues: [], labels: [], ignored: [] };
+    const tree = text.length <= maxLength && parse(text, 'plus');
+    if (!tree) {
+      result.issues.push({ start: 0, end: 1, kind: 'limit', message: 'SPF+ analysis exceeded the size or time limit.' });
+      return result;
+    }
+    try {
+      for (const { node } of grammars.plus.query.captures(tree.rootNode)) {
+        result.issues.push({ start: node.startIndex, end: node.endIndex, kind: 'syntax',
+          message: node.isMissing ? 'Expected ' + node.type + '.' : 'Invalid SPF+ statement or unmatched block.' });
+        if (result.issues.length === 100) break;
+      }
+      indexPlus(tree.rootNode, result, profileNames);
+      return result;
+    } finally {
+      tree.delete();
+    }
   }
 
   function analyze(text: string, dialect: Dialect): Analysis {
@@ -141,11 +168,20 @@ export async function createAnalyzer() {
           result.labels.push({ ...span, name: key, definition: name === 'definition' });
         }
       }
-      if (!tree.rootNode.hasError) checkLabels(result);
-      return result;
+      if (!tree.rootNode.hasError) {
+        checkLabels(result);
+        indexNative(tree.rootNode, start, result);
+      }
     } finally {
       tree.delete();
     }
+    if (/^\s*#(?:JOB|INST)\b/.test(text)) {
+      const envelope = parse(text, 'job');
+      if (envelope) {
+        try { indexJob(envelope.rootNode, result); } finally { envelope.delete(); }
+      }
+    }
+    return result;
   }
 
   function format(text: string, dialect: Dialect, options: FormatOptions, range?: Span) {
@@ -191,6 +227,7 @@ export async function createAnalyzer() {
 
   return {
     analyze,
+    analyzePlus,
     format,
     planRewrite,
     rewrite(text: string, from: Dialect, options: FormatOptions): Edit[] | undefined {

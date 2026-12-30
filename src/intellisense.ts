@@ -17,6 +17,16 @@ function operands(command: string, rc4: boolean, args: string): Operand[] | unde
   const ports = rc4 ? ['IN#', 'IG#', ...outputs] : ['DI', 'GIB', 'GIH', 'GII', 'GIF', ...outputs];
   const timeout = { label: rc4 ? 'T=seconds' : 'T = seconds', choices: ['T='], refs: rc4 ? numbers : integers };
   switch (command) {
+    case 'AND': case 'OR': case 'NOT':
+      if (rc4) return [{ label: 'destination', refs: ['B'] }, { label: 'source', refs: ['B'] }];
+      return;
+    case 'SETP':
+      if (!rc4) return [{ label: 'position', refs: points }, { label: 'property', choices: ['CFG', 'TN', 'FRAME'] }];
+      return;
+    case 'ARCC':
+      if (rc4) return [{ label: 'point', refs: points }, { label: 'VC=speed', choices: ['VC='], refs: numbers },
+        { label: 'ACC=percent', choices: ['ACC='] }, { label: 'CNT=level', choices: ['CNT='] }];
+      return;
     case 'MOVJ': case 'MOVL': case 'MOVC': case 'MOVS': {
       if (rc4 && command === 'MOVS') return;
       const speed = rc4 ? 'V' + command.slice(-1) : 'V';
@@ -235,6 +245,13 @@ export function operandCompletions(
         : /\b([A-Z]+)[ \t]*\[[ \t]*(?:I[ \t]*\[[ \t]*\d+[ \t]*]|\d+)[ \t]*]/g;
       for (const match of visible(text, analysis, pattern)) {
         if (refs.includes(match[1])) add(match[0].replace(/\s/g, ''), CompletionItemKind.Variable, 'Used in this file');
+      }
+      for (const site of analysis.sites ?? []) {
+        if (!site.definition || site.kind !== 'point') continue;
+        const bank = site.name.startsWith('PR') ? 'PR' : 'P';
+        if (!refs.includes(bank)) continue;
+        const label = rc4 ? site.name : bank + '[' + site.name.slice(bank.length) + ']';
+        add(label, CompletionItemKind.Variable, 'Taught in this job');
       }
       for (const ref of refs) {
         const label = rc4 ? ref : ref + '[]';

@@ -8,6 +8,8 @@ import type { Analysis, createAnalyzer, Span } from './analysis';
 import { catalog, Dialect, snippetExample } from './catalog';
 import { operandCompletions, signatureHelp } from './intellisense';
 import { prepareRename, references, renameLabel } from './labels';
+import { plusCatalog, plusId } from './plus';
+import { canRenamePoint, pointSlot, related, renamePoint, siteAt } from './symbols';
 
 type Analyzer = Awaited<ReturnType<typeof createAnalyzer>>;
 
@@ -20,12 +22,17 @@ export class SpfDocument {
     private readonly doc: TextDocument,
     private readonly dialect: Dialect,
     private readonly analyzer: Analyzer,
+    private readonly profileNames: ReadonlySet<string> = new Set(),
   ) {}
+
+  private get plus() { return this.doc.languageId === plusId; }
 
   private get analysis(): Analysis {
     const { version } = this.doc;
     if (this.cache?.version !== version) {
-      this.cache = { version, analysis: this.analyzer.analyze(this.doc.getText(), this.dialect) };
+      const text = this.doc.getText();
+      this.cache = { version, analysis: this.plus ? this.analyzer.analyzePlus(text, this.profileNames)
+        : this.analyzer.analyze(text, this.dialect) };
     }
     return this.cache.analysis;
   }
@@ -39,8 +46,9 @@ export class SpfDocument {
   }
 
   diagnostics(): Diagnostic[] {
-    const source = 'SIASUN ' + this.dialect.toUpperCase();
-    return this.analysis.issues.slice(0, 100).map(issue => Diagnostic.create(
+    const source = this.plus ? 'SIASUN SPF+' : 'SIASUN ' + this.dialect.toUpperCase();
+    const { issues, jobIssues } = this.analysis;
+    return issues.concat(jobIssues ?? []).slice(0, 100).map(issue => Diagnostic.create(
       this.range(issue), issue.message,
       issue.kind === 'syntax' ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
       issue.kind, source,
@@ -53,12 +61,35 @@ export class SpfDocument {
   }
 
   signatureHelp(position: Position) {
+    if (this.plus) return null;
     return signatureHelp(this.doc.getText(), this.doc.offsetAt(position), this.dialect, this.analysis);
   }
 
   completions(position: Position, snippets: boolean, jobs: readonly string[] = []): CompletionItem[] {
     const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
     const offset = this.doc.offsetAt(position);
+    if (this.plus) {
+      if (this.ignored(offset) || /\/\/|;/.test(prefix)) return [];
+      const call = /\bCALL\s+[\w.]*$/.test(prefix);
+      const entries: CompletionItem[] = /^\s*\w*$/.test(prefix) ? plusCatalog.map(entry => ({
+        label: entry.label, kind: CompletionItemKind.Snippet, detail: entry.description,
+        insertText: snippets ? entry.snippet : snippetExample(entry.snippet!),
+        insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+      })) : [];
+      for (const site of this.analysis.sites ?? []) {
+        if (site.definition && !site.scope && site.kind !== 'label' && (site.kind === 'procedure') === call) {
+          entries.push({ label: site.name, detail: site.detail,
+            kind: call ? CompletionItemKind.Function : CompletionItemKind.Variable });
+        }
+      }
+      if (call) for (const job of jobs) entries.push({ label: job, kind: CompletionItemKind.File });
+      if (!call) for (const name of this.profileNames) {
+        if (!entries.some(item => item.label === name)) {
+          entries.push({ label: name, kind: CompletionItemKind.Variable, detail: 'Controller profile alias' });
+        }
+      }
+      return entries;
+    }
     if (!/^\s*\w*$/.test(prefix)) {
       const text = this.doc.getText();
       let analysis = this.analysis;
@@ -82,6 +113,11 @@ export class SpfDocument {
 
   hover(position: Position): Hover | null {
     const offset = this.doc.offsetAt(position);
+    const site = siteAt(this.analysis, offset);
+    if (site) {
+      const detail = related(this.analysis, site).find(s => s.definition)?.detail ?? site.detail;
+      if (detail) return { contents: { kind: MarkupKind.PlainText, value: detail }, range: this.range(site) };
+    }
     if (this.ignored(offset)) return null;
     const line = this.doc.getText(Range.create(position.line, 0, position.line + 1, 0));
     for (const match of line.matchAll(/[A-Za-z_][\w#]*/g)) {
@@ -89,9 +125,9 @@ export class SpfDocument {
       const end = start + match[0].length;
       if (position.character < start || position.character > end) continue;
       const key = match[0].replace(/#?\d+$/, '').toUpperCase();
-      const entry = catalog(this.dialect).find(item => item.label === key);
+      const entry = (this.plus ? plusCatalog : catalog(this.dialect)).find(item => item.label === key);
       if (!entry) break;
-      let value = '**' + entry.label + '** · ' + this.dialect.toUpperCase() + '\n\n' + entry.description;
+      let value = '**' + entry.label + '** · ' + (this.plus ? 'SPF+' : this.dialect.toUpperCase()) + '\n\n' + entry.description;
       if (entry.snippet) value += '\n\n```siasun-spf\n' + snippetExample(entry.snippet) + '\n```';
       return {
         contents: { kind: MarkupKind.Markdown, value },
@@ -101,8 +137,16 @@ export class SpfDocument {
     return null;
   }
 
+  jobAt(position: Position) {
+    const site = siteAt(this.analysis, this.doc.offsetAt(position));
+    return site?.kind === 'job' ? site.name : undefined;
+  }
+
   definitions(position: Position): Location[] {
     const offset = this.doc.offsetAt(position);
+    const site = siteAt(this.analysis, offset);
+    if (site) return related(this.analysis, site).filter(s => s.definition)
+      .map(s => Location.create(this.doc.uri, this.range(s)));
     const { labels } = this.analysis;
     const target = labels.find(label => label.start <= offset && offset < label.end);
     if (!target) return [];
@@ -111,25 +155,42 @@ export class SpfDocument {
   }
 
   references(position: Position, includeDeclaration: boolean) {
+    const site = siteAt(this.analysis, this.doc.offsetAt(position));
+    if (site) return related(this.analysis, site).filter(s => includeDeclaration || !s.definition)
+      .map(s => Location.create(this.doc.uri, this.range(s)));
     return references(this.doc, this.analysis, position, includeDeclaration);
   }
 
   prepareRename(position: Position) {
+    const site = siteAt(this.analysis, this.doc.offsetAt(position));
+    if (site?.kind === 'point') return canRenamePoint(this.analysis, site) ? pointSlot(this.doc, site) : null;
     return prepareRename(this.doc, this.analysis, position, this.dialect);
   }
 
   rename(position: Position, newName: string, versioned: boolean) {
+    const site = siteAt(this.analysis, this.doc.offsetAt(position));
+    if (site?.kind === 'point') return renamePoint(this.doc, this.analysis, site, newName,
+      text => this.analyzer.analyze(text, this.dialect), versioned);
     return renameLabel(this.doc, this.analysis, position, this.dialect, newName, this.analyzer, versioned);
   }
 
   symbols(): DocumentSymbol[] {
-    return this.analysis.labels.filter(label => label.definition).map(label => {
+    const symbols = this.analysis.labels.filter(label => label.definition).map(label => {
       const range = this.range(label);
       return DocumentSymbol.create(this.doc.getText(range), 'Label', SymbolKind.Key, range, range);
     });
+    for (const site of this.analysis.sites ?? []) {
+      if (!site.definition) continue;
+      const range = this.range(site);
+      const kind = site.kind === 'procedure' ? SymbolKind.Function :
+        site.kind === 'constant' ? SymbolKind.Constant : SymbolKind.Variable;
+      symbols.push(DocumentSymbol.create(this.doc.getText(range), site.kind, kind, range, range));
+    }
+    return symbols;
   }
 
   format(options: FormattingOptions, range?: Range): TextEdit[] {
+    if (this.plus) return [];
     const span = range && { start: this.doc.offsetAt(range.start), end: this.doc.offsetAt(range.end) };
     return this.analyzer.format(this.doc.getText(), this.dialect, options, span)
       .map(edit => TextEdit.replace(this.range(edit), edit.newText));

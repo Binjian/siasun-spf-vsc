@@ -1,9 +1,10 @@
-import { createConnection, TextDocuments, TextDocumentSyncKind } from 'vscode-languageserver/node';
+import { createConnection, Location, Range, TextDocuments, TextDocumentSyncKind } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { createAnalyzer } from './analysis';
 import type { Dialect } from './catalog';
 import type { FormatOptions } from './formatter';
 import { SpfDocument } from './service';
+import { plusId } from './plus';
 
 const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
@@ -12,9 +13,11 @@ let canConfigure = false;
 let snippets = false;
 let versionedEdits = false;
 let workspaceJobs = false;
+let workspaceDefinitions = false;
 
 connection.onInitialize(async ({ capabilities, initializationOptions }) => {
   workspaceJobs = initializationOptions?.workspaceJobs === true;
+  workspaceDefinitions = initializationOptions?.workspaceDefinitions === true;
   canConfigure = capabilities.workspace?.configuration === true;
   versionedEdits = capabilities.workspace?.workspaceEdit?.documentChanges === true;
   snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
@@ -40,7 +43,8 @@ async function configure(document: TextDocument) {
     ? await connection.workspace.getConfiguration({ scopeUri: document.uri, section: 'siasunSpf' })
     : undefined;
   const dialect = settings?.dialect === 'rc4' ? 'rc4' : 'rc5';
-  return { service: new SpfDocument(document, dialect, analyzer), diagnostics: settings?.diagnostics !== false };
+  const aliases = new Set<string>(Array.isArray(settings?.profileNames) ? settings.profileNames : []);
+  return { service: new SpfDocument(document, dialect, analyzer, aliases), diagnostics: settings?.diagnostics !== false };
 }
 
 const sessions = new Map<string, ReturnType<typeof configure>>();
@@ -126,8 +130,26 @@ connection.onSignatureHelp(({ textDocument, position }) =>
   withDocument(textDocument.uri, service => service.signatureHelp(position)));
 connection.onHover(({ textDocument, position }) =>
   withDocument(textDocument.uri, service => service.hover(position)));
-connection.onDefinition(({ textDocument, position }) =>
-  withDocument(textDocument.uri, service => service.definitions(position)));
+connection.onDefinition(({ textDocument: { uri }, position }, token) =>
+  withDocument(uri, async service => {
+    const name = service.jobAt(position);
+    if (!name) return service.definitions(position);
+    // Resolve only against client-supplied workspace files or open documents.
+    // Never interpret a source operand as a file path or a URI.
+    const candidates = workspaceDefinitions
+      ? await connection.sendRequest<string[]>('siasunSpf/jobLocations', { uri }, token).catch(() => [])
+      : [];
+    const matches = new Set<string>();
+    for (const key of [...documents.keys(), ...candidates]) {
+      try {
+        const base = decodeURIComponent(new URL(key).pathname.split('/').pop()!);
+        if (base === name || (!name.includes('.') && base.replace(/\.(spf|txt)$/i, '') === name)) {
+          if (/\.(spf|txt)$/i.test(base)) matches.add(key);
+        }
+      } catch { /* Ignore non-file document identifiers. */ }
+    }
+    return token.isCancellationRequested ? [] : [...matches].map(key => Location.create(key, Range.create(0, 0, 0, 0)));
+  }));
 connection.onReferences(({ textDocument, position, context }) =>
   withDocument(textDocument.uri, service => service.references(position, context.includeDeclaration)));
 connection.onPrepareRename(({ textDocument, position }) =>
@@ -146,7 +168,7 @@ connection.onDocumentRangeFormatting(({ textDocument, options, range }) =>
 interface Snapshot { uri: string; version: number }
 connection.onRequest('siasunSpf/prepareDocument', ({ uri, version, options }: Snapshot & { options?: FormatOptions }) => {
   const doc = documents.get(uri);
-  if (!doc || doc.version !== version) return null;
+  if (!doc || doc.version !== version || doc.languageId === plusId) return null;
   const text = doc.getText();
   const dialect = analyzer.infer(text);
   return { dialect, edits: options ? analyzer.format(text, dialect ?? 'rc5', options) : [] };
@@ -155,7 +177,7 @@ connection.onRequest('siasunSpf/rewriteDialect', ({ uri, version, from, options,
   from: Dialect; options: FormatOptions; includeDetails?: boolean;
 }) => {
   const doc = documents.get(uri);
-  if (!doc || doc.version !== version || (from !== 'rc4' && from !== 'rc5')) return null;
+  if (!doc || doc.version !== version || doc.languageId === plusId || (from !== 'rc4' && from !== 'rc5')) return null;
   const plan = analyzer.planRewrite(doc.getText(), from, options);
   // Keep the original edit-array response for existing standalone clients.
   if (includeDetails) return plan;
