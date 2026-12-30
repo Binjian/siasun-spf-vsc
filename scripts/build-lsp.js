@@ -17,7 +17,7 @@ function include(file) {
   assets[file.split(path.sep).join('/')] = file;
 }
 for (const name of ['analysis', 'catalog', 'formatter', 'inference', 'intellisense', 'labels', 'rewrite',
-  'sections', 'server', 'service', 'symbols', 'plus', 'libraryLanguage']) include('out/' + name + '.js');
+  'sections', 'server', 'service', 'symbols', 'plus', 'libraryLanguage', 'notebookLanguage']) include('out/' + name + '.js');
 for (const file of ['package.json', 'LICENSE.txt', 'parsers/rc4.wasm', 'parsers/rc5.wasm',
   'parsers/job.wasm', 'parsers/plus.wasm',
   'node_modules/web-tree-sitter/package.json', 'node_modules/web-tree-sitter/tree-sitter.cjs',

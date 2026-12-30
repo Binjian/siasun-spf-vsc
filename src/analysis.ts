@@ -139,7 +139,7 @@ export async function createAnalyzer() {
     }
   }
 
-  function analyze(text: string, dialect: Dialect): Analysis {
+  function analyze(text: string, dialect: Dialect, requireProgram = false): Analysis {
     const result: Analysis = { issues: [], labels: [], ignored: [] };
     const section = body(text, result);
     if (!section) return result;
@@ -174,6 +174,14 @@ export async function createAnalyzer() {
         }
       }
       if (!tree.rootNode.hasError) {
+        // The RC4 grammar accepts fragments. The kernel's isolated program
+        // compiler requires both delimiters even in that dialect.
+        if (requireProgram && dialect === 'rc4') {
+          const statements = tree.rootNode.namedChildren.filter(node => node && !node.isExtra);
+          if (statements[0]?.type !== 'program_header' || statements.at(-1)?.type !== 'program_footer') {
+            result.issues.push({ start, end, kind: 'syntax', message: 'Expected a complete NOP … END program.' });
+          }
+        }
         checkLabels(result);
         indexNative(tree.rootNode, start, result);
       }

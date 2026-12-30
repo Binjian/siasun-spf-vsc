@@ -87,6 +87,10 @@
     },
     "languages": [
       {
+        "id": "spf",
+        "aliases": ["SIASUN SPF Notebook", "spf"]
+      },
+      {
         "id": "siasun-spf-plus",
         "aliases": ["SIASUN SPF+", "SPF+"],
         "extensions": [".spfplus", ".spf+"],
@@ -109,6 +113,17 @@
       }
     ],
     "grammars": [
+      {
+        "language": "spf",
+        "scopeName": "source.siasun-spf-notebook",
+        "path": "./syntaxes/spf-notebook.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.python.siasun-spf-plus": "python",
+          "meta.embedded.block.rust.siasun-spf-plus": "rust",
+          "meta.embedded.block.c.siasun-spf-plus": "c",
+          "meta.embedded.block.cpp.siasun-spf-plus": "cpp"
+        }
+      },
       {
         "language": "siasun-spf-plus",
         "scopeName": "source.siasun-spf-plus",

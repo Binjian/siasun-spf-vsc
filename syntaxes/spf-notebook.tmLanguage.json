@@ -1,0 +1,41 @@
+{
+  "name": "SIASUN SPF notebook",
+  "scopeName": "source.siasun-spf-notebook",
+  "repository": {
+    "options": {
+      "patterns": [
+        { "name": "variable.parameter.siasun-spf-notebook", "match": "--[a-z_]+\\b" },
+        { "name": "constant.language.siasun-spf-notebook", "match": "\\b(?:static|dynamic|vm|sim|jit|native)\\b" },
+        { "name": "constant.numeric.siasun-spf-notebook", "match": "\\b\\d+\\b" }
+      ]
+    }
+  },
+  "patterns": [
+    {
+      "begin": "\\A[ \\t]*(%%(?:plus|compile))\\b(.*)$",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.magic.siasun-spf-notebook" },
+        "2": { "patterns": [{ "include": "#options" }] }
+      },
+      "end": "(?!)",
+      "patterns": [{ "include": "source.siasun-spf-plus" }]
+    },
+    {
+      "begin": "\\A[ \\t]*(%%generate(?:_plus)?)\\b(.*)$",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.magic.siasun-spf-notebook" },
+        "2": { "patterns": [{ "include": "#options" }] }
+      },
+      "end": "(?!)",
+      "contentName": "string.unquoted.prompt.siasun-spf-notebook"
+    },
+    {
+      "match": "\\A[ \\t]*(%%?\\w+)(.*)$",
+      "captures": {
+        "1": { "name": "keyword.control.magic.siasun-spf-notebook" },
+        "2": { "patterns": [{ "include": "#options" }] }
+      }
+    },
+    { "include": "source.siasun-spf" }
+  ]
+}

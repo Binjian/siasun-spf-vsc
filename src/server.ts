@@ -5,6 +5,7 @@ import type { Dialect } from './catalog';
 import type { FormatOptions } from './formatter';
 import { SpfDocument } from './service';
 import { plusId } from './plus';
+import { notebookId } from './notebookLanguage';
 import { libraryCatalog } from './libraryLanguage';
 
 const connection = createConnection();
@@ -26,7 +27,7 @@ connection.onInitialize(async ({ capabilities, initializationOptions }) => {
   return {
     capabilities: {
       textDocumentSync: { openClose: true, change: TextDocumentSyncKind.Incremental },
-      completionProvider: { triggerCharacters: [' ', '[', '#', '=', '"', '.'] },
+      completionProvider: { triggerCharacters: [' ', '[', '#', '=', '"', '.', '%', '-'] },
       signatureHelpProvider: { triggerCharacters: [' ', '=', '(', ','] },
       hoverProvider: true,
       definitionProvider: true,
@@ -45,7 +46,8 @@ async function configure(document: TextDocument) {
     : undefined;
   const dialect = settings?.dialect === 'rc4' ? 'rc4' : 'rc5';
   const aliases = new Set<string>(Array.isArray(settings?.profileNames) ? settings.profileNames : []);
-  const libraries = document.languageId === plusId ? libraryCatalog(settings?.libraryCatalog) : undefined;
+  const libraries = document.languageId === plusId || document.languageId === notebookId
+    ? libraryCatalog(settings?.libraryCatalog) : undefined;
   return { service: new SpfDocument(document, dialect, analyzer, aliases, libraries),
     diagnostics: settings?.diagnostics !== false };
 }
@@ -121,9 +123,25 @@ function openJobs(uri: string) {
   });
 }
 
+// A notebook CALL targets jobs defined with %%job in the same notebook.
+// VS Code encodes the cell handle in the fragment of a notebook cell URI.
+function notebookJobs(uri: string, service: SpfDocument) {
+  if (!uri.startsWith('vscode-notebook-cell:')) return [];
+  const parent = uri.split('#', 1)[0];
+  return documents.all().flatMap(doc => {
+    if (doc.languageId !== notebookId || !doc.uri.startsWith(parent + '#')) return [];
+    const header = doc.getText(Range.create(0, 0, 1, 0)).trimEnd();
+    const name = service.notebookJob(header);
+    if (!name) return [];
+    const start = header.lastIndexOf(name);
+    return [{ name, location: Location.create(doc.uri, Range.create(0, start, 0, start + name.length)) }];
+  });
+}
+
 connection.onCompletion(({ textDocument: { uri }, position }, token) =>
   withDocument(uri, async service => {
     if (!service.needsJobs(position)) return service.completions(position, snippets);
+    if (service.notebook) return service.completions(position, snippets, notebookJobs(uri, service).map(job => job.name));
     const jobs = workspaceJobs
       ? await connection.sendRequest<string[]>('siasunSpf/jobNames', { uri }, token).catch(() => openJobs(uri))
       : openJobs(uri);
@@ -137,6 +155,7 @@ connection.onDefinition(({ textDocument: { uri }, position }, token) =>
   withDocument(uri, async service => {
     const name = service.jobAt(position);
     if (!name) return service.definitions(position);
+    if (service.notebook) return notebookJobs(uri, service).filter(job => job.name === name).map(job => job.location);
     // Resolve only against client-supplied workspace files or open documents.
     // Never interpret a source operand as a file path or a URI.
     const candidates = workspaceDefinitions
@@ -174,14 +193,14 @@ connection.onRequest('siasunSpf/guidanceInfo', ({ uri, version, dialect, candida
   dialect: Dialect; candidate?: string;
 }) => {
   const doc = documents.get(uri);
-  if (!doc || doc.version !== version || doc.languageId === plusId ||
+  if (!doc || doc.version !== version || doc.languageId === plusId || doc.languageId === notebookId ||
       (dialect !== 'rc4' && dialect !== 'rc5') || (candidate !== undefined && typeof candidate !== 'string')) return null;
   const { labels, issues } = analyzer.analyze(candidate ?? doc.getText(), dialect);
   return { labels: labels.filter(label => label.definition).map(label => label.name), issue: issues[0]?.message };
 });
 connection.onRequest('siasunSpf/prepareDocument', ({ uri, version, options }: Snapshot & { options?: FormatOptions }) => {
   const doc = documents.get(uri);
-  if (!doc || doc.version !== version || doc.languageId === plusId) return null;
+  if (!doc || doc.version !== version || doc.languageId === plusId || doc.languageId === notebookId) return null;
   const text = doc.getText();
   const dialect = analyzer.infer(text);
   return { dialect, edits: options ? analyzer.format(text, dialect ?? 'rc5', options) : [] };
@@ -190,7 +209,8 @@ connection.onRequest('siasunSpf/rewriteDialect', ({ uri, version, from, options,
   from: Dialect; options: FormatOptions; includeDetails?: boolean;
 }) => {
   const doc = documents.get(uri);
-  if (!doc || doc.version !== version || doc.languageId === plusId || (from !== 'rc4' && from !== 'rc5')) return null;
+  if (!doc || doc.version !== version || doc.languageId === plusId || doc.languageId === notebookId ||
+      (from !== 'rc4' && from !== 'rc5')) return null;
   const plan = analyzer.planRewrite(doc.getText(), from, options);
   // Keep the original edit-array response for existing standalone clients.
   if (includeDetails) return plan;

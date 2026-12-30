@@ -13,7 +13,7 @@ import { registerChecks } from './checks';
 import { registerGuidance } from './guidance';
 import { registerHostCommands } from './hostCommands';
 import { registerLibraryCommands } from './libraryCommands';
-import { registerNotebooks, Notebooks } from './notebooks';
+import { notebookFor, registerNotebooks, Notebooks } from './notebooks';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -79,6 +79,8 @@ export async function activate(context: vscode.ExtensionContext) {
   status.name = 'SIASUN SPF dialect';
 
   function dialect(doc?: Document): Dialect {
+    const book = doc && notebookFor(doc);
+    if (book) return notebooks.dialect(book) ?? configuredDialect(doc);
     return (doc && files.get(doc)?.dialect) ?? configuredDialect(doc);
   }
 
@@ -132,7 +134,7 @@ export async function activate(context: vscode.ExtensionContext) {
     module: context.asAbsolutePath('out/server.js'),
     transport: TransportKind.stdio,
   }, {
-    documentSelector: [{ language }, { language: plusId }],
+    documentSelector: [{ language }, { language: plusId }, { language: 'spf', scheme: 'vscode-notebook-cell' }],
     initializationOptions: { workspaceJobs: true, workspaceDefinitions: true },
     middleware: {
       didOpen(doc, next) {

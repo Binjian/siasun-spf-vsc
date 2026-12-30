@@ -259,6 +259,58 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.deepEqual((await stale).diagnostics, []);
   assert.deepEqual(await complete(), []);
 
+  assert.ok(capabilities.completionProvider.triggerCharacters.includes('%'));
+  for (const dialect of ['rc4', 'rc5']) {
+    const base = 'vscode-notebook-cell:/jobs/' + dialect + '.ipynb#';
+    const uri = base + 'ch0000001sfile';
+    const target = base + 'ch0000002sfile';
+    const textDocument = { uri };
+    const name = dialect === 'rc4' ? 'task' : 'task.spf';
+    const statement = dialect === 'rc4' ? 'SET I1 4' : 'I[1] = 4';
+    const reg = dialect === 'rc4' ? 'I1' : 'I[1]';
+    const send = (method, line, character) => rpc.sendRequest('textDocument/' + method, {
+      textDocument, position: { line, character },
+    });
+    async function write(uri, version, text) {
+      const published = nextIssues(uri);
+      if (version === 1) {
+        settings.set(uri, { dialect, diagnostics: true, libraryCatalog, profileNames: ['profileAlias'] });
+        await rpc.sendNotification('textDocument/didOpen', {
+          textDocument: { uri, languageId: 'spf', version, text },
+        });
+      } else {
+        await rpc.sendNotification('textDocument/didChange', { textDocument: { uri, version }, contentChanges: [{ text }] });
+      }
+      return (await published).diagnostics;
+    }
+    assert.deepEqual(await write(target, 1, '%%job ' + name + '\r\n' + statement), []);
+    assert.deepEqual(await write(uri, 1, statement + '\nCALL ' + name), []);
+    const calls = await send('completion', 1, 5);
+    assert.deepEqual(calls.map(item => item.label), [name]);
+    assert.deepEqual((await send('definition', 1, 6))[0], {
+      uri: target, range: { start: { line: 0, character: 6 }, end: { line: 0, character: 6 + name.length } },
+    });
+    assert.deepEqual(await rpc.sendRequest('textDocument/formatting', { textDocument, options }), []);
+    for (const method of ['prepareDocument', 'guidanceInfo', 'rewriteDialect']) {
+      assert.equal(await rpc.sendRequest('siasunSpf/' + method, { uri, version: 1, dialect, from: dialect, options }), null);
+    }
+    const source = '%%compile --libraries\r\nIMPORT LIBRARY geometry\r\n' + reg + ' = geometry.twice(1, 2)';
+    const diagnostics = await write(uri, 2, source);
+    assert.match(diagnostics[0].message, /Expected 1 arguments for geometry.twice/);
+    const member = (reg + ' = geometry.').length;
+    assert.deepEqual(diagnostics[0].range.start, { line: 2, character: member });
+    assert.equal((await send('completion', 2, member))[0].label, 'twice');
+    assert.match((await send('signatureHelp', 2, member + 6)).signatures[0].label, /geometry.twice/);
+    assert.match((await send('hover', 0, 4)).contents.value, /Preview SPF/);
+    assert.deepEqual(await write(uri, 3, '%tr'), []);
+    assert.deepEqual((await send('completion', 0, 3)).map(item => item.label), ['%trace']);
+    assert.deepEqual(await write(uri, 4, statement), []);
+    settings.set(uri, { dialect: dialect === 'rc4' ? 'rc5' : 'rc4' });
+    const rechecked = nextIssues(uri);
+    await rpc.sendNotification('workspace/didChangeConfiguration', { settings: null });
+    assert.ok((await rechecked).diagnostics.length);
+  }
+
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');
   await rpc.sendNotification('exit');

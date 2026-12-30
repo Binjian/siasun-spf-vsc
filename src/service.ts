@@ -9,6 +9,7 @@ import { catalog, Dialect, snippetExample } from './catalog';
 import { operandCompletions, signatureHelp } from './intellisense';
 import { prepareRename, references, renameLabel } from './labels';
 import { guestKeywords, plusCatalog, plusId } from './plus';
+import { NotebookCell, notebookId, notebookJob } from './notebookLanguage';
 import type { LibraryCatalog } from './editorTools';
 import { libraryCompletions, librarySignature, plusPrefix } from './libraryLanguage';
 import { canRenamePoint, pointSlot, related, renamePoint, siteAt } from './symbols';
@@ -26,7 +27,7 @@ function hostExpression(prefix: string) {
 // A service follows the live TextDocument. Replacing it on a dialect change
 // invalidates the cached analysis even when the document version is unchanged.
 export class SpfDocument {
-  private cache?: { version: number; analysis: Analysis };
+  private cache?: { version: number; analysis: Analysis; cell?: NotebookCell };
 
   constructor(
     private readonly doc: TextDocument,
@@ -36,17 +37,25 @@ export class SpfDocument {
     private readonly libraries?: LibraryCatalog,
   ) {}
 
-  private get plus() { return this.doc.languageId === plusId; }
+  get notebook() { return this.doc.languageId === notebookId; }
+  private get plus() { return this.doc.languageId === plusId || this.cell?.mode === 'plus'; }
+  private get cell() { return this.notebook ? this.state.cell : undefined; }
+  private get analysis() { return this.state.analysis; }
 
-  private get analysis(): Analysis {
+  private get state() {
     const { version } = this.doc;
     if (this.cache?.version !== version) {
       const text = this.doc.getText();
-      this.cache = { version, analysis: this.plus ? this.analyzer.analyzePlus(text, this.profileNames, this.libraries)
-        : this.analyzer.analyze(text, this.dialect) };
+      const cell = this.notebook ? new NotebookCell(text) : undefined;
+      const analysis = cell ? cell.analyze(this.analyzer, this.dialect, this.profileNames, this.libraries)
+        : this.doc.languageId === plusId ? this.analyzer.analyzePlus(text, this.profileNames, this.libraries)
+          : this.analyzer.analyze(text, this.dialect);
+      this.cache = { version, analysis, cell };
     }
-    return this.cache.analysis;
+    return this.cache;
   }
+
+  notebookJob(header: string) { return notebookJob(header, this.dialect); }
 
   private range(span: Span): Range {
     return Range.create(this.doc.positionAt(span.start), this.doc.positionAt(span.end));
@@ -67,6 +76,7 @@ export class SpfDocument {
   }
 
   needsJobs(position: Position) {
+    if (this.cell?.inCommand(position)) return false;
     const prefix = this.doc.getText(Range.create(position.line, 0, position.line, position.character));
     if (this.plus) {
       const context = plusPrefix(prefix);
@@ -76,6 +86,7 @@ export class SpfDocument {
   }
 
   signatureHelp(position: Position) {
+    if (this.cell?.inCommand(position)) return null;
     if (this.plus) {
       if (this.ignored(this.doc.offsetAt(position))) return null;
       const prefix = plusPrefix(this.doc.getText(Range.create(Position.create(position.line, 0), position)))?.code;
@@ -100,6 +111,8 @@ export class SpfDocument {
   }
 
   completions(position: Position, snippets: boolean, jobs: readonly string[] = []): CompletionItem[] {
+    const cell = this.cell;
+    if (cell?.inCommand(position)) return cell.completions(position, this.libraries);
     const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
     const offset = this.doc.offsetAt(position);
     if (this.plus) {
@@ -167,21 +180,31 @@ export class SpfDocument {
       // string. Recover labels on a temporary copy, keeping real edit ranges.
       if (this.dialect === 'rc5' && /\bGOTO\s+"[^"]*$/i.test(prefix) &&
           !/^[^\r\n"]*"/.test(text.slice(offset))) {
-        analysis = this.analyzer.analyze(text.slice(0, offset) + '"' + text.slice(offset), this.dialect);
+        const fixed = text.slice(0, offset) + '"' + text.slice(offset);
+        analysis = cell ? new NotebookCell(fixed).analyze(this.analyzer, this.dialect, this.profileNames)
+          : this.analyzer.analyze(fixed, this.dialect);
       }
-      return operandCompletions(text, offset, this.dialect, analysis, jobs, snippets);
+      const items = operandCompletions(text, offset, this.dialect, analysis, jobs, snippets);
+      if (cell) for (const item of items) {
+        if (item.kind === CompletionItemKind.File) item.detail = 'Notebook job';
+      }
+      return items;
     }
     if (this.ignored(offset)) return [];
-    return catalog(this.dialect).flatMap(entry => entry.snippet ? [{
+    const entries = catalog(this.dialect).filter(entry =>
+      cell?.mode !== 'fragment' || !['NOP', 'PROGRAM', 'END'].includes(entry.label));
+    const commands = cell && position.line === 0 && !prefix.trim() ? cell.completions(position) : [];
+    return commands.concat(entries.flatMap(entry => entry.snippet ? [{
       label: entry.label,
       kind: CompletionItemKind.Snippet,
       detail: this.dialect.toUpperCase() + ' · ' + entry.description,
       insertText: snippets ? entry.snippet : snippetExample(entry.snippet),
       insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
-    }] : []);
+    }] : []));
   }
 
   hover(position: Position): Hover | null {
+    if (this.cell?.inCommand(position)) return this.cell.hover(position);
     const offset = this.doc.offsetAt(position);
     const site = siteAt(this.analysis, offset);
     if (site) {
@@ -234,12 +257,14 @@ export class SpfDocument {
   }
 
   prepareRename(position: Position) {
+    if (this.notebook) return null;
     const site = siteAt(this.analysis, this.doc.offsetAt(position));
     if (site?.kind === 'point') return canRenamePoint(this.analysis, site) ? pointSlot(this.doc, site) : null;
     return prepareRename(this.doc, this.analysis, position, this.dialect);
   }
 
   rename(position: Position, newName: string, versioned: boolean) {
+    if (this.notebook) return null;
     const site = siteAt(this.analysis, this.doc.offsetAt(position));
     if (site?.kind === 'point') return renamePoint(this.doc, this.analysis, site, newName,
       text => this.analyzer.analyze(text, this.dialect), versioned);
@@ -263,7 +288,7 @@ export class SpfDocument {
   }
 
   format(options: FormattingOptions, range?: Range): TextEdit[] {
-    if (this.plus) return [];
+    if (this.plus || this.notebook) return [];
     const span = range && { start: this.doc.offsetAt(range.start), end: this.doc.offsetAt(range.end) };
     return this.analyzer.format(this.doc.getText(), this.dialect, options, span)
       .map(edit => TextEdit.replace(this.range(edit), edit.newText));
