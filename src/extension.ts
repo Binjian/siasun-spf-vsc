@@ -14,6 +14,7 @@ import { registerGuidance } from './guidance';
 import { registerHostCommands } from './hostCommands';
 import { registerLibraryCommands } from './libraryCommands';
 import { notebookFor, registerNotebooks, Notebooks } from './notebooks';
+import { registerNotebookDebug } from './notebookDebug';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -159,7 +160,7 @@ export async function activate(context: vscode.ExtensionContext) {
           // The target is selected only at compile time. Offer names from
           // either profile without forwarding any register or I/O mappings.
           const profiles = config.get<Record<string, { aliases?: object }>>('profiles', {});
-          const profileNames = doc?.languageId === plusId
+          const profileNames = doc?.languageId === plusId || doc?.languageId === 'spf'
             ? Object.values(profiles).flatMap(p => Object.keys(p?.aliases ?? {})) : [];
           return { dialect: dialect(doc), diagnostics: config.get('diagnostics', true), profileNames,
             libraryCatalog: doc && libraries.current(doc) };
@@ -370,6 +371,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const notebooks = notebookManager = registerNotebooks(context, () => {
     if (lsp.isRunning()) void lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
   });
+  registerNotebookDebug(context, notebooks);
   const libraries = registerLibraryCommands(vscode, context, () => {
     if (lsp.isRunning()) return lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
   });

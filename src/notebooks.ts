@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
 import type { Dialect } from './catalog';
 import { Kernel, KernelOutput, listKernels, savedDialect } from './notebookKernel';
+import { notebookJob } from './notebookLanguage';
 
 type Book = vscode.NotebookDocument;
 type Cell = vscode.NotebookCell;
+type RecordedCell = { cell: Cell; version: number };
 const { commands, workspace, window } = vscode;
 const notebookType = 'jupyter-notebook';
 
@@ -25,7 +27,7 @@ function output(item: KernelOutput) {
     for (const mime of ['text/html', 'text/plain']) {
       if (typeof data[mime] === 'string') items.push(Item.text(data[mime], mime));
     }
-    if (data['application/json'] !== undefined) items.push(Item.json(data['application/json']));
+    if (data['application/json'] !== undefined) items.push(Item.json(data['application/json'], 'application/json'));
     return new vscode.NotebookCellOutput(items);
   }
   if ('text' in item) {
@@ -42,6 +44,8 @@ function requireTrust() {
 
 export class Session {
   kernel?: Kernel;
+  readonly jobs = new Map<string, RecordedCell>();
+  last?: RecordedCell & { jobs: Map<string, RecordedCell> };
   private queue = Promise.resolve();
   private generation = 0;
   private closed = false;
@@ -86,8 +90,24 @@ export class Session {
           }
           if (!valid()) break;
           if (doc.isClosed || doc.version !== version) throw new Error('SPF cell changed. Run it again.');
-          const reply = await this.kernel.request('execute', { code: doc.getText(), cellId: doc.uri.fragment });
+          const code = doc.getText();
+          const reply = await this.kernel.request('execute', { code, cellId: doc.uri.fragment });
           if (!valid()) break;
+          if (reply.status === 'ok') {
+            const job = notebookJob(code.split(/\r?\n/, 1)[0], this.dialect);
+            if (job) this.jobs.set(job, { cell, version });
+            if (/^\s*%(reset|restore)\b/.test(code)) {
+              this.jobs.clear();
+              this.last = undefined;
+            }
+            for (const item of reply.outputs) {
+              if (!('data' in item)) continue;
+              const result = item.data['application/json'] as { kind?: string; isolated?: boolean } | undefined;
+              if (result?.kind === 'execution' && !result.isolated) {
+                this.last = { cell, version, jobs: new Map(this.jobs) };
+              }
+            }
+          }
           execution.executionOrder = reply.count;
           await execution.replaceOutput(reply.outputs.map(output));
           success = reply.status === 'ok';
@@ -117,6 +137,8 @@ export class Session {
   }
 
   private async disposeKernel() {
+    this.last = undefined;
+    this.jobs.clear();
     const kernel = this.kernel;
     this.kernel = undefined;
     await kernel?.dispose();

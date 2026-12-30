@@ -410,5 +410,6 @@ exports.run = async function run() {
   const point = await execute('vscode.executeDefinitionProvider', taught.document.uri, new vscode.Position(3, 6));
   assert.equal((point[0].range ?? point[0].targetRange).start.line, 6);
   await checkHostProviders(folder, config);
+  await require('./host-notebooks').checkNotebooks(folder, expectDiagnostics);
   fs.writeFileSync(path.join(root, 'passed'), '');
 };

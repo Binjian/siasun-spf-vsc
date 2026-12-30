@@ -143,6 +143,30 @@
     ],
     "commands": [
       {
+        "command": "siasunSpf.showRegisters",
+        "title": "Show Live Notebook Registers",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.showTrace",
+        "title": "Show Recorded Notebook Trace",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.traceNext",
+        "title": "Next Recorded SPF Step",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.tracePrevious",
+        "title": "Previous Recorded SPF Step",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
+      {
         "command": "siasunSpf.discoverKernels",
         "title": "Discover Local Jupyter Kernels",
         "category": "SIASUN SPF",

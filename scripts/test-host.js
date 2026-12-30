@@ -22,6 +22,7 @@ try {
   fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify({
     'chat.disableAIFeatures': true,
     'chat.remoteAgentHostsEnabled': false,
+    'siasunSpf.pythonPath': process.env.SPF_NOTEBOOK_TEST_PYTHON || '',
   }));
   const env = { ...process.env, SPF_TEST_ROOT: tmp };
   // Avoid routing the test back to the workbench that launched this terminal.
@@ -56,7 +57,7 @@ try {
     '--extensionDevelopmentPath=' + extension,
     '--extensionTestsPath=' + path.join(project, 'test/host.js'),
     folder,
-  ], { env, stdio, timeout: 90000 });
+  ], { env, stdio, timeout: 180000 });
   if (result.error) throw result.error;
   // A CLI wrapper can return success without ever running the extension tests.
   if (result.status !== 0 || !fs.existsSync(path.join(tmp, 'passed'))) {
