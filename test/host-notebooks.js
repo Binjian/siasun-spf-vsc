@@ -14,6 +14,7 @@ function data(cell) {
 }
 
 async function run(book, start, end = start + 1, last = end - 1) {
+  console.log('SPF notebook', book.uri.path, start, end);
   const cell = book.cellAt(last);
   const previous = cell.executionSummary?.timing?.endTime;
   await execute('notebook.cell.execute', { ranges: [{ start, end }], document: book.uri });
@@ -43,6 +44,56 @@ async function open(folder, dialect, sources) {
   return book;
 }
 
+// Exercise the installed extension's actual review, fingerprints and kernel.
+// Substitute only dialog answers in this isolated extension-host test process.
+async function checkNative(book, dialect, manifest) {
+  const extension = vscode.extensions.getExtension('robot-tools.siasun-spf');
+  const filename = path.join(extension.extensionPath, 'out/notebookAccess.js');
+  const loaded = Object.keys(require.cache).find(k => k.toLowerCase() === filename.toLowerCase());
+  assert.ok(loaded, 'Notebook permissions module not loaded in ' + extension.extensionPath);
+  const access = require.cache[loaded].exports;
+  const original = access.reviewAccess;
+  const register = i => dialect === 'rc4' ? 'I' + i : 'I[' + i + ']';
+  try {
+    assert.equal((await run(book, 8)).executionSummary.success, false);
+    assert.equal((await run(book, 9)).executionSummary.success, false);
+    for (const link of ['static', 'dynamic']) {
+      let approved = false;
+      const window = {
+        showOpenDialog: async () => [vscode.Uri.file(manifest)],
+        showQuickPick: async items => typeof items[0] !== 'string' ? items[1] : items.includes('static') ? link : items,
+        showWarningMessage: async (_, options, button) => {
+          if (button === 'Start Fresh Session') {
+            assert.ok(options.modal && options.detail.includes(vscode.Uri.file(manifest).fsPath));
+            approved = true;
+          }
+          return button;
+        },
+      };
+      access.reviewAccess = (api, ...args) => original({ workspace: api.workspace, window }, ...args);
+      console.log('Configuring', dialect, link);
+      await execute('siasunSpf.configureNotebook');
+      assert.ok(approved);
+      const result = data(await run(book, 8));
+      assert.equal(result.registers[register(6)], 45);
+      const trace = await execute('siasunSpf.showTrace');
+      const calls = trace.trace.filter(row => row.op === 'host_call');
+      assert.deepEqual(calls.map(row => row.language), ['c', 'cpp', 'rust']);
+      assert.ok(calls.every(row => row.link === link));
+      const hosted = data(await run(book, 9));
+      assert.deepEqual([1, 2, 3, 4].map(i => hosted.registers[register(i)]), [10, 20, 19, 18]);
+      const recorded = await execute('siasunSpf.showTrace');
+      assert.deepEqual(recorded.trace.filter(row => row.op === 'host_call').map(row => row.language),
+        ['python', 'rust', 'c', 'cpp']);
+      assert.ok(!JSON.stringify(book.metadata).includes('manifest'));
+      await execute('siasunSpf.restartNotebook');
+      assert.equal((await run(book, 9)).executionSummary.success, false);
+    }
+  } finally {
+    access.reviewAccess = original;
+  }
+}
+
 exports.checkNotebooks = async function checkNotebooks(folder, diagnostics) {
   const config = vscode.workspace.getConfiguration('siasunSpf');
   for (const dialect of ['rc4', 'rc5']) {
@@ -67,8 +118,21 @@ exports.checkNotebooks = async function checkNotebooks(folder, diagnostics) {
       assert.equal(exported.languageId, language);
       assert.equal(exported.getText().replaceAll('\r\n', '\n'), content);
     }
+    const manifest = process.env.SPF_PARAMETER_DEMO_SDK;
     const book = await open(folder, dialect, [
       assign, rc4 ? 'INC I1' : 'I[1] = I[1] + 1', '%registers', '%trace', 'BAD_SPF', assign, '%registers',
+      '%%generate\nSet ' + name + ' to 2',
+      ...(manifest ? [
+        '%%plus --libraries\n' + fs.readFileSync(path.join(path.dirname(manifest), 'program.spfplus'), 'utf8'),
+        [
+          '%%plus --hosted',
+          'HOST PYTHON twice(x: INT) -> INT\n    return x * 2\nENDHOST',
+          'HOST RUST shift(x: INT) -> INT\n    x + 10\nENDHOST',
+          'HOST C adjust(x: INT) -> INT\n    return x - 1;\nENDHOST',
+          'HOST CPP limit(x: INT) -> INT\n    return std::clamp(x, 0, 18);\nENDHOST',
+          'I[1] = twice(5)', 'I[2] = shift(I[1])', 'I[3] = adjust(I[2])', 'I[4] = limit(I[3])',
+        ].join('\n'),
+      ] : []),
     ]);
     assert.equal(book.cellAt(0).document.languageId, 'spf');
     await diagnostics(book.cellAt(4).document, dialect.toUpperCase());
@@ -101,5 +165,15 @@ exports.checkNotebooks = async function checkNotebooks(folder, diagnostics) {
     assert.equal(data(await run(book, 6)).registers[name], 6);
     await execute('siasunSpf.restartNotebook');
     assert.deepEqual(data(await run(book, 6)).registers, {});
+    if (process.env.SPF_GUIDANCE_TEST_PYTHON) {
+      const guidance = data(await run(book, 7));
+      assert.equal(guidance.provider, 'offline');
+      await execute('siasunSpf.copyNotebookDraft');
+      const draft = book.cellAt(book.cellCount - 1);
+      assert.equal(draft.document.getText().trim(), guidance.source.trim());
+      assert.equal(draft.outputs.length, 0);
+      assert.deepEqual((await execute('siasunSpf.showRegisters')).registers, {});
+    }
+    if (manifest) await checkNative(book, dialect, manifest);
   }
 };
