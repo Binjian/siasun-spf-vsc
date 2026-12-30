@@ -2,8 +2,8 @@
   "name": "siasun-spf",
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
-  "description": "Write SIASUN RC4 and RC5 robot programs with offline linting, formatting, snippets, instruction help and optional AI chat, drafting and source analysis.",
-  "version": "0.5.0",
+  "description": "Edit RC4, RC5 and SPF+ programs with offline diagnostics, job and taught-point navigation, native formatting, and optional local compilation and AI assistance.",
+  "version": "0.6.0",
   "publisher": "robot-tools",
   "repository": {
     "type": "git",
@@ -61,7 +61,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Local language features work in Restricted Mode. Backend requests and credentials require a trusted workspace."
+      "description": "Local language features work in Restricted Mode. Python commands, backend requests and credentials require a trusted workspace."
     },
     "virtualWorkspaces": true
   },
@@ -86,6 +86,12 @@
     },
     "languages": [
       {
+        "id": "siasun-spf-plus",
+        "aliases": ["SIASUN SPF+", "SPF+"],
+        "extensions": [".spfplus", ".spf+"],
+        "configuration": "./plus-language-configuration.json"
+      },
+      {
         "id": "siasun-spf",
         "aliases": [
           "SIASUN SPF",
@@ -103,12 +109,29 @@
     ],
     "grammars": [
       {
+        "language": "siasun-spf-plus",
+        "scopeName": "source.siasun-spf-plus",
+        "path": "./syntaxes/plus.tmLanguage.json"
+      },
+      {
         "language": "siasun-spf",
         "scopeName": "source.siasun-spf",
         "path": "./syntaxes/spf.tmLanguage.json"
       }
     ],
     "commands": [
+      {
+        "command": "siasunSpf.compilePlus",
+        "title": "Compile SPF+ to New Editor",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.checkJob",
+        "title": "Check Full Job and Controller Profile",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf && isWorkspaceTrusted"
+      },
       {
         "command": "siasunSpf.openAssistant",
         "title": "Open AI Assistant",
@@ -172,6 +195,10 @@
     "menus": {
       "editor/title": [
         {
+          "command": "siasunSpf.compilePlus",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
           "command": "siasunSpf.applyDialectConversion",
           "when": "resourceScheme == siasun-spf-conversion",
           "group": "navigation"
@@ -207,6 +234,11 @@
       ]
     },
     "configurationDefaults": {
+      "[siasun-spf-plus]": {
+        "editor.detectIndentation": false,
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4
+      },
       "[siasun-spf]": {
         "editor.detectIndentation": false,
         "editor.insertSpaces": true,
@@ -216,6 +248,28 @@
     "configuration": {
       "title": "SIASUN SPF",
       "properties": {
+        "siasunSpf.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Python executable with tree-sitter-siasun installed for explicit profile checks and SPF+ compilation. Defaults to python on Windows and python3 elsewhere."
+        },
+        "siasunSpf.scratchRegisters": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "uniqueItems": true,
+          "default": [],
+          "scope": "resource",
+          "description": "I register indices explicitly reserved for SPF+ temporaries. No registers are reserved by default."
+        },
+        "siasunSpf.profiles": {
+          "type": "object",
+          "properties": { "rc4": { "type": "object" }, "rc5": { "type": "object" } },
+          "additionalProperties": false,
+          "default": {},
+          "scope": "resource",
+          "description": "ControllerProfile settings by dialect, with optional TF, UF and ET inventories under frames. Used for explicit job checks and compilation."
+        },
         "siasunSpf.dialect": {
           "type": "string",
           "enum": [

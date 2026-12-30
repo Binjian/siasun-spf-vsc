@@ -4,6 +4,8 @@
 !README.md
 !CHANGELOG.md
 !language-configuration.json
+!plus-language-configuration.json
+!scripts/editor_tools.py
 !media/icon.png
 !media/sidebar.*
 !syntaxes/*.json

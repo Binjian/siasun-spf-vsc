@@ -8,6 +8,8 @@ import { registerDiff } from './diff';
 import type { Edit, FormatOptions } from './formatter';
 import { ConversionHistory } from './history';
 import { registerSidebar } from './sidebar';
+import { plusId } from './plus';
+import { registerChecks } from './checks';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -125,12 +127,12 @@ export async function activate(context: vscode.ExtensionContext) {
     module: context.asAbsolutePath('out/server.js'),
     transport: TransportKind.stdio,
   }, {
-    documentSelector: [{ language }],
-    initializationOptions: { workspaceJobs: true },
+    documentSelector: [{ language }, { language: plusId }],
+    initializationOptions: { workspaceJobs: true, workspaceDefinitions: true },
     middleware: {
       didOpen(doc, next) {
         const sent = next(doc);
-        if (!doc.isUntitled && /\.(?:spf|txt)$/i.test(doc.uri.path) && !files.has(doc)) {
+        if (doc.languageId === language && !doc.isUntitled && /\.(?:spf|txt)$/i.test(doc.uri.path) && !files.has(doc)) {
           const version = doc.version;
           const file: FileState = {};
           file.opening = sent.then(() => prepare(doc, file, version)).catch(error => {
@@ -146,24 +148,36 @@ export async function activate(context: vscode.ExtensionContext) {
           if (section !== 'siasunSpf') return null;
           const doc = workspace.textDocuments.find(d => d.uri.toString() === scopeUri);
           if (doc) await files.get(doc)?.opening;
-          return { dialect: dialect(doc), diagnostics: settings(doc).get('diagnostics', true) };
+          const config = settings(doc);
+          // The target is selected only at compile time. Offer names from
+          // either profile without forwarding any register or I/O mappings.
+          const profiles = config.get<Record<string, { aliases?: object }>>('profiles', {});
+          const profileNames = doc?.languageId === plusId
+            ? Object.values(profiles).flatMap(p => Object.keys(p?.aliases ?? {})) : [];
+          return { dialect: dialect(doc), diagnostics: config.get('diagnostics', true), profileNames };
         })),
       },
     },
   });
 
-  // Search lazily on CALL. Only file names are needed, never job contents.
-  context.subscriptions.push(lsp.onRequest('siasunSpf/jobNames', async ({ uri }: { uri: string }, token: vscode.CancellationToken) => {
+  // Search lazily on CALL. No job contents cross this boundary.
+  async function jobFiles(uri: string, token: vscode.CancellationToken) {
     const source = vscode.Uri.parse(uri);
     const folder = workspace.getWorkspaceFolder(source) ??
       (source.scheme === 'untitled' && workspace.workspaceFolders?.length === 1 ? workspace.workspaceFolders[0] : undefined);
     if (!folder) return [];
     const pattern = new vscode.RelativePattern(folder, '**/*.{[sS][pP][fF],[tT][xX][tT]}');
-    const matches = await workspace.findFiles(pattern, undefined, 500, token);
-    return matches.filter(file => file.toString() !== uri).map(file => file.path.split('/').pop()!);
-  }));
+    return workspace.findFiles(pattern, undefined, 500, token);
+  }
+  context.subscriptions.push(
+    lsp.onRequest('siasunSpf/jobNames', async ({ uri }: { uri: string }, token: vscode.CancellationToken) =>
+      (await jobFiles(uri, token)).filter(file => file.toString() !== uri).map(file => file.path.split('/').pop()!)),
+    lsp.onRequest('siasunSpf/jobLocations', async ({ uri }: { uri: string }, token: vscode.CancellationToken) =>
+      (await jobFiles(uri, token)).map(file => file.toString())),
+  );
 
   async function refreshSettings() {
+    checks.clear();
     updateStatus();
     if (lsp.isRunning()) {
       await lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
@@ -329,7 +343,8 @@ export async function activate(context: vscode.ExtensionContext) {
       histories.delete(doc);
     }),
     workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('siasunSpf.dialect') || event.affectsConfiguration('siasunSpf.diagnostics')) {
+      if (event.affectsConfiguration('siasunSpf.dialect') || event.affectsConfiguration('siasunSpf.diagnostics') ||
+          event.affectsConfiguration('siasunSpf.profiles')) {
         return refreshSettings();
       }
     }),
@@ -342,6 +357,7 @@ export async function activate(context: vscode.ExtensionContext) {
       document: editor?.document,
     };
   }
+  const checks = registerChecks(context, dialect, openProgram);
   registerBlockCompletion(vscode, context, dialect);
   registerAssistant(vscode, context, activeSource, openProgram);
   registerSidebar(vscode, context, activeSource, openProgram);

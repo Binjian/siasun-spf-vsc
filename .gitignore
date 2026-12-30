@@ -3,6 +3,7 @@
 !package-lock.json
 !tsconfig.json
 !language-configuration.json
+!plus-language-configuration.json
 !syntaxes/*.json
 !.vscode/*.json
 node_modules/
