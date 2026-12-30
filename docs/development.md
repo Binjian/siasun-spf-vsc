@@ -174,11 +174,11 @@ test token and confirm that the old credential is rejected.
 
 ## Update the parsers
 
-The bundled SPF+ parser comes from `tree-sitter-siasun` revision `c69493e19d9fb72413ddde0ff7cfb0c12204879d` (`spf-hosts-v1`) under `../treesitter4robotcode/vendors/tree-sitter-siasun`. RC4, RC5 and job grammars are unchanged from `d028a51`. All four grammars use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
+The bundled SPF+ parser comes from `tree-sitter-siasun` revision `ac6661f871442949e553c1fb895e68c42ce41f86` (`spf-libraries-phase10-v1`) under `../treesitter4robotcode/vendors/tree-sitter-siasun`. RC4, RC5 and job grammars are unchanged from `d028a51`. All four grammars use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
 
 Only maintainers updating the grammars need that checkout and Clang with WebAssembly support and LLD. Run `npm run build:parsers` from this folder. The script uses the generated C sources and was tested with Clang 19. Set `CLANG` to choose another executable. Update the revision above, verify the fixtures and snippets, and review all four WASM files before committing a grammar change.
 
-Check that the grammar checkout includes `spf-hosts-v1` before rebuilding. A parent checkout may still pin an earlier parser. The checked-in WASM is sufficient for the normal build and editor tests.
+Check that the grammar checkout includes `spf-libraries-phase10-v1` before rebuilding. A parent checkout may still pin an earlier parser. The checked-in WASM is sufficient for the normal build and editor tests.
 
 ## Publish to Visual Studio Marketplace
 
