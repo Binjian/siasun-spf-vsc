@@ -9,6 +9,10 @@ export interface Entry {
 // Keep placeholder values editable. The controller profile and taught points
 // determine which registers, speeds and frames are appropriate for a cell.
 const common: Entry[] = [
+  { label: 'FDSL', description: 'Linear flow-drill fastening with a compact application point.',
+    snippet: 'FDSL P${1:1} VL=${2:100} ACC=${3:100} CNT=${4:0} ET=${5:1} GUN=${6:1} TYPEID=${7:1} PROGNo=${8:1}' },
+  { label: 'SPRJ', description: 'Joint self-piercing riveting with the current and next program numbers.',
+    snippet: 'SPRJ P${1:1} VJ=${2:10} ACC=${3:100} CNT=${4:0} GUN=${5:1} RCNo=${6:1} PROGNo=${7:1} NEXTPROGNo=${8:2} GUNOPEN=${9:20}' },
   { label: 'PROGRAM', description: 'Start an empty SPF instruction section.',
     snippet: 'NOP\n${1:// Add instructions here}\nEND' },
   { label: 'NOP', description: 'Start the instruction section.', snippet: 'NOP' },
@@ -28,6 +32,10 @@ const common: Entry[] = [
 
 const rc5: Entry[] = [
   ...common,
+  { label: 'SETP', description: 'Set position configuration (CFG), joint turns (TN) or external tool (FRAME ET).',
+    snippet: 'SETP ${1:P[1]} CFG ${2:FUT}' },
+  { label: 'MLRPMON', description: 'Start recording a root pass.', snippet: 'MLRPMON RPM[${1:1}]' },
+  { label: 'MLRPMOFF', description: 'Stop recording the root pass.', snippet: 'MLRPMOFF' },
   { label: 'SET', description: 'Copy a value into a register. Scalar expressions also support direct assignment.',
     snippet: 'SET ${1:I[1]} ${2:0}' },
   { label: 'MOVJ', description: 'Joint motion to a position. V is a percentage. End with FINE or CNT.',
@@ -70,6 +78,11 @@ const rc5: Entry[] = [
 
 const rc4: Entry[] = [
   ...common,
+  { label: 'AND', description: 'Store the bytewise AND in the first register.', snippet: 'AND ${1:B1} ${2:B2}' },
+  { label: 'OR', description: 'Store the bytewise OR in the first register.', snippet: 'OR ${1:B1} ${2:B2}' },
+  { label: 'NOT', description: 'Complement the second byte into the first.', snippet: 'NOT ${1:B1} ${2:B2}' },
+  { label: 'ARCC', description: 'Circular arc welding motion with one target and circular speed.',
+    snippet: 'ARCC ${1:P1} VC=${2:20} ACC=${3:100} CNT=${4:0}' },
   { label: 'SET', description: 'Assign a value to a compact register.', snippet: 'SET ${1:I1} ${2:0}' },
   { label: 'ADD', description: 'Add a value to a register.', snippet: 'ADD ${1:I1} ${2:1}' },
   { label: 'SUB', description: 'Subtract a value from a register.', snippet: 'SUB ${1:I1} ${2:1}' },

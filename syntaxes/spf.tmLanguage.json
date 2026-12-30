@@ -14,7 +14,7 @@
     },
     {
       "name": "support.function.motion.siasun-spf",
-      "match": "\\b(?:MOVJ|MOVL|MOVC|MOVS|MOVSPI|MOVCIRA|JUMP|JUMPL|ARMCHANGE|ARCL|STUDJ|STUDL|GLUEL|SPRL|FDSJ)\\b"
+      "match": "\\b(?:MOVJ|MOVL|MOVC|MOVS|MOVSPI|MOVCIRA|JUMP|JUMPL|ARMCHANGE|ARCL|ARCC|STUDJ|STUDL|GLUEL|SPRL|SPRJ|FDSJ|FDSL)\\b"
     },
     {
       "name": "variable.other.register.siasun-spf",
@@ -22,12 +22,12 @@
     },
     {
       "name": "support.function.siasun-spf",
-      "match": "\\b(?:SET|SETP|GETP|SETFRAME|SETEXTAXIS|CLEAR|PAYLOAD|ADD|SUB|MUL|DIV|INC|DEC|INT|SQRT|SIN|COS|TAN|ATAN2?|MAX|MIN|LOG|POW|ABS|INV|IN|OUT|OUT_P|OUT_T|PULSE|WAIT|DELAY|ANIN|ANOUT|AIN|AOUT|UALM|USERALM|ARCON|ARCOFF|SEARCHON|SEARCHOFF|CNVGETOBJ|CNVREF|A[0-9]+_[A-Z]+)\\b"
+      "match": "\\b(?:SET|SETP|GETP|SETFRAME|SETEXTAXIS|CLEAR|PAYLOAD|ADD|SUB|MUL|DIV|INC|DEC|INT|SQRT|SIN|COS|TAN|ATAN2?|MAX|MIN|LOG|POW|ABS|INV|IN|OUT|OUT_P|OUT_T|PULSE|WAIT|DELAY|ANIN|ANOUT|AIN|AOUT|UALM|USERALM|ARCON|ARCOFF|MLRPMON|MLRPMOFF|SEARCHON|SEARCHOFF|CNVGETOBJ|CNVREF|A[0-9]+_[A-Z]+)\\b"
     },
     { "name": "variable.other.property.siasun-spf", "match": "(?<=\\.)(?:[xyzXYZ]|rz|RZ|[jJ][1-4])\\b" },
     {
       "name": "variable.parameter.siasun-spf",
-      "match": "\\b(?:V|VJ|VL|VC|ACC|CNT|FINE|TF|UF|ET|T|DIS|FRAME|OFFSET|INTERLOCK|GUN|PROGNo|SEARCHING|CODE)\\b"
+      "match": "\\b(?:V|VJ|VL|VC|ACC|CNT|FINE|TF|UF|ET|T|DIS|FRAME|OFFSET|INTERLOCK|GUN|TYPEID|GUNOPEN|RCNo|NEXTPROGNo|CFG|TN|RPM|PROGNo|SEARCHING|CODE)\\b"
     },
     { "name": "constant.language.siasun-spf", "match": "\\b(?:ON|OFF|TRUE|FALSE)\\b" },
     { "name": "constant.numeric.siasun-spf", "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b" },

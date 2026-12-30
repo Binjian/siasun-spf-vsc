@@ -11,7 +11,10 @@ try {
   fs.mkdirSync(output, { recursive: true });
   // These generated parsers are freestanding. parser.h needs only NULL from stdlib.h.
   fs.writeFileSync(path.join(headers, 'stdlib.h'), '#include <stddef.h>\n');
-  for (const [name, folder, symbol] of [['rc4', 'rc4', 'siasun_rc4'], ['rc5', '', 'siasun']]) {
+  for (const [name, folder, symbol] of [
+    ['rc4', 'rc4', 'siasun_rc4'], ['rc5', '', 'siasun'],
+    ['job', 'job', 'siasun_job'], ['plus', 'plus', 'siasun_plus'],
+  ]) {
     const target = path.join(output, name + '.wasm');
     execFileSync(process.env.CLANG || 'clang', [
       '--target=wasm32-unknown-unknown', '-ffreestanding', '-nostdlib', '-fPIC', '-shared',
