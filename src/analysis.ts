@@ -7,6 +7,8 @@ import { rewriteInstructions } from './rewrite';
 import { instructions, maxLength } from './sections';
 import { indexJob, indexNative, Site } from './symbols';
 import { HostBlock, indexPlus } from './plus';
+import type { LibraryCatalog } from './editorTools';
+import type { LibraryValues } from './libraryLanguage';
 
 export { maxLength };
 
@@ -24,6 +26,7 @@ export interface Analysis {
   ignored: Span[];
   sites?: Site[];
   hosts?: HostBlock[];
+  libraryValues?: LibraryValues;
   jobIssues?: Issue[];
   indirect?: Set<string>;
 }
@@ -115,7 +118,7 @@ export async function createAnalyzer() {
     return tree;
   }
 
-  function analyzePlus(text: string, profileNames: ReadonlySet<string> = new Set()): Analysis {
+  function analyzePlus(text: string, profileNames: ReadonlySet<string> = new Set(), catalog?: LibraryCatalog): Analysis {
     const result: Analysis = { issues: [], labels: [], ignored: [] };
     const tree = text.length <= maxLength && parse(text, 'plus');
     if (!tree) {
@@ -128,7 +131,7 @@ export async function createAnalyzer() {
           message: node.isMissing ? 'Expected ' + node.type + '.' : 'Invalid SPF+ statement or unmatched block.' });
         if (result.issues.length === 100) break;
       }
-      indexPlus(tree.rootNode, result, profileNames, text);
+      indexPlus(tree.rootNode, result, profileNames, text, catalog);
       return result;
     } finally {
       tree.delete();

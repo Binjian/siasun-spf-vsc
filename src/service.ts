@@ -9,6 +9,8 @@ import { catalog, Dialect, snippetExample } from './catalog';
 import { operandCompletions, signatureHelp } from './intellisense';
 import { prepareRename, references, renameLabel } from './labels';
 import { guestKeywords, plusCatalog, plusId } from './plus';
+import type { LibraryCatalog } from './editorTools';
+import { libraryCompletions, librarySignature } from './libraryLanguage';
 import { canRenamePoint, pointSlot, related, renamePoint, siteAt } from './symbols';
 
 type Analyzer = Awaited<ReturnType<typeof createAnalyzer>>;
@@ -31,6 +33,7 @@ export class SpfDocument {
     private readonly dialect: Dialect,
     private readonly analyzer: Analyzer,
     private readonly profileNames: ReadonlySet<string> = new Set(),
+    private readonly libraries?: LibraryCatalog,
   ) {}
 
   private get plus() { return this.doc.languageId === plusId; }
@@ -39,7 +42,7 @@ export class SpfDocument {
     const { version } = this.doc;
     if (this.cache?.version !== version) {
       const text = this.doc.getText();
-      this.cache = { version, analysis: this.plus ? this.analyzer.analyzePlus(text, this.profileNames)
+      this.cache = { version, analysis: this.plus ? this.analyzer.analyzePlus(text, this.profileNames, this.libraries)
         : this.analyzer.analyze(text, this.dialect) };
     }
     return this.cache.analysis;
@@ -73,6 +76,8 @@ export class SpfDocument {
       if (this.ignored(this.doc.offsetAt(position))) return null;
       const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
       if (/\/\/|;/.test(prefix)) return null;
+      const api = librarySignature(prefix, this.analysis, this.libraries);
+      if (api) return api;
       const match = /^(\w+)\s*\((.*)$/.exec(hostExpression(prefix) ?? '');
       if (!match) return null;
       const host = this.analysis.hosts?.find(item => item.name === match[1]);
@@ -115,6 +120,12 @@ export class SpfDocument {
           insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
         })) : [];
       if (skip) return entries;
+      if (this.libraries) {
+        const suffix = this.doc.getText(Range.create(position, Position.create(position.line + 1, 0)));
+        const library = libraryCompletions(prefix, suffix, offset, this.analysis, this.libraries, snippets);
+        if (library && (prefix.includes('.') || /^\s*IMPORT\s+/.test(prefix))) return library;
+        if (library) entries.push(...library);
+      }
       const expression = hostExpression(prefix);
       if (expression !== undefined && /^\w*$/.test(expression)) {
         const suffix = this.doc.getText(Range.create(position, Position.create(position.line + 1, 0)));
@@ -127,7 +138,7 @@ export class SpfDocument {
         }
       }
       for (const site of this.analysis.sites ?? []) {
-        if (site.definition && !site.scope && site.kind !== 'label' && site.kind !== 'host'
+        if (site.definition && !site.scope && !['label', 'host', 'library', 'local'].includes(site.kind)
           && (site.kind === 'procedure') === call) {
           entries.push({ label: site.name, detail: site.detail,
             kind: call ? CompletionItemKind.Function : CompletionItemKind.Variable });
@@ -235,6 +246,7 @@ export class SpfDocument {
       if (!site.definition) continue;
       const range = this.range(site);
       const kind = site.kind === 'procedure' || site.kind === 'host' ? SymbolKind.Function :
+        site.kind === 'library' ? SymbolKind.Module :
         site.kind === 'constant' ? SymbolKind.Constant : SymbolKind.Variable;
       symbols.push(DocumentSymbol.create(this.doc.getText(range), site.kind, kind, range, range));
     }

@@ -235,6 +235,30 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
     assert.deepEqual(issues.diagnostics[0].range.start, { line: 3, character: prefix.length });
   }
 
+  // The LSP only sees inert metadata for the reviewed document. No manifest
+  // path, Python installation or working SDK is required by this test.
+  assert.ok(capabilities.completionProvider.triggerCharacters.includes('.'));
+  const libraryUri = 'file:///jobs/library.spfplus';
+  const textDocument = { uri: libraryUri };
+  const libraryCatalog = { geometry: { link: 'static', language: 'cpp',
+    functions: { twice: { parameters: ['x'], input_types: [], result_type: null } } } };
+  settings.set(libraryUri, { dialect: 'rc4', libraryCatalog });
+  const source = 'IMPORT LIBRARY geometry\nI1 = geometry.twice(1, 2)';
+  const issues = nextIssues(libraryUri);
+  await rpc.sendNotification('textDocument/didOpen', {
+    textDocument: { ...textDocument, version: 1, languageId: 'siasun-spf-plus', text: source },
+  });
+  assert.match((await issues).diagnostics[0].message, /Expected 1 arguments for geometry.twice/);
+  const complete = () => rpc.sendRequest('textDocument/completion', {
+    textDocument, position: { line: 1, character: 'I1 = geometry.'.length },
+  });
+  assert.equal((await complete())[0].label, 'twice');
+  const stale = nextIssues(libraryUri);
+  settings.delete(libraryUri);
+  await rpc.sendNotification('workspace/didChangeConfiguration', { settings: null });
+  assert.deepEqual((await stale).diagnostics, []);
+  assert.deepEqual(await complete(), []);
+
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');
   await rpc.sendNotification('exit');

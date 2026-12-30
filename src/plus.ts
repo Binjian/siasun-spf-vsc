@@ -2,6 +2,8 @@ import type { Node } from 'web-tree-sitter';
 import type { Analysis, Span } from './analysis';
 import type { Entry } from './catalog';
 import type { Site } from './symbols';
+import type { LibraryCatalog } from './editorTools';
+import { indexLibraries } from './libraryLanguage';
 
 export const plusId = 'siasun-spf-plus';
 
@@ -32,6 +34,8 @@ const hosts = Object.keys(guestKeywords).map(language => {
 
 export const plusCatalog: Entry[] = [
   ...hosts,
+  { label: 'IMPORT LIBRARY', description: 'Import a manifest library for an offline SPF+ program.',
+    snippet: 'IMPORT LIBRARY ${1:geometry}' },
   { label: 'ALIAS', description: 'Name a direct controller address.', snippet: 'ALIAS ${1:count} = ${2:I[1]}' },
   { label: 'CONST', description: 'Declare an integer constant.', snippet: 'CONST ${1:BATCH} = ${2:10}' },
   { label: 'PROC', description: 'Generate a separate job for a reusable procedure.',
@@ -58,7 +62,7 @@ export const plusCatalog: Entry[] = [
 const reserved = new Set([
   ...plusCatalog.map(({ label }) => label.split(' ')[0]),
   'ENDPROC', 'ELSE', 'ELSEIF', 'ENDIF', 'ENDWHILE', 'TO', 'STEP', 'ENDFOR', 'ENDREPEAT',
-  'ON', 'OFF', 'TRUE', 'FALSE', 'NOT', 'AND', 'OR', 'ENDHOST',
+  'ON', 'OFF', 'TRUE', 'FALSE', 'NOT', 'AND', 'OR', 'ENDHOST', 'LIBRARY',
 ]);
 
 function ambiguous(name: string) {
@@ -69,7 +73,8 @@ const integerRegister = /^I(?:\d|\[)/;
 
 // Index identifiers from the SPF+ grammar, keeping procedure parameters
 // and labels local to their owner. Bare CALL names may name external jobs.
-export function indexPlus(root: Node, result: Analysis, profileNames: ReadonlySet<string>, text: string) {
+export function indexPlus(root: Node, result: Analysis, profileNames: ReadonlySet<string>, text: string,
+  catalog?: LibraryCatalog) {
   const sites: Site[] = [];
   result.sites = sites;
   const definitions = new Map<string, Site>();
@@ -99,6 +104,11 @@ export function indexPlus(root: Node, result: Analysis, profileNames: ReadonlySe
   for (const item of root.namedChildren) {
     if (!item) continue;
     const name = item.childForFieldName('name');
+    if (name && item.type === 'library_import' && !item.hasError) {
+      if (ambiguous(name.text) || profileNames.has(name.text)) warn(name, 'Ambiguous library name ' + name.text + '.');
+      if (catalog && !Object.hasOwn(catalog, name.text)) warn(name, 'Unknown library ' + name.text + '.');
+      declare(name, 'library');
+    }
     if (name && item.type === 'host_block' && !item.hasError) {
       const language = item.childForFieldName('language')!.text;
       const body = item.childForFieldName('body')!;
@@ -132,6 +142,7 @@ export function indexPlus(root: Node, result: Analysis, profileNames: ReadonlySe
       }
     }
   }
+  indexLibraries(root, result, catalog, warn);
   if (root.hasError) {
     // While typing the first guest line there may be no host_body token yet.
     // Keep SPF+ suggestions and external job lookups out of these drafts too.
@@ -161,7 +172,7 @@ export function indexPlus(root: Node, result: Analysis, profileNames: ReadonlySe
         let parent = node.parent;
         while (parent && !parent.type.endsWith('_loop')) parent = parent.parent;
         if (!parent) warn(node, node.text + ' requires a loop.');
-      } else if (node.type === 'host_call') {
+      } else if (node.type === 'host_call' && !node.childForFieldName('library')) {
         const name = node.childForFieldName('name')!;
         const host = functions.get(name.text);
         if (host && node.childrenForFieldName('argument').length !== host.parameters.length) {
@@ -195,13 +206,18 @@ export function indexPlus(root: Node, result: Analysis, profileNames: ReadonlySe
       if (!node || declarations.has(node.startIndex)) continue;
       const name = node.text;
       const parent = node.parent;
+      if ((parent?.type === 'host_call' && parent.childForFieldName('library') &&
+          (parent.childForFieldName('name')?.id === node.id || parent.childForFieldName('library')?.id === node.id))
+        || (parent?.type === 'library_field' && parent.childForFieldName('name')?.id === node.id)
+        || parent?.type === 'library_member') continue;
       const call = parent?.type === 'call' && parent.childForFieldName('name')?.id === node.id;
       const hostCall = parent?.type === 'host_call' && parent.childForFieldName('name')?.id === node.id;
       const local = !call && !hostCall && scope ? definitions.get(scope + ':' + name) : undefined;
       const global = !scope || node.type !== 'label_name' ? definitions.get(':' + name) : undefined;
       const symbol = local ?? global;
       const span = { name, start: node.startIndex, end: node.endIndex, definition: false };
-      if (hostCall && symbol?.kind !== 'host') warn(node, 'Unknown HOST function ' + name + '.');
+      if (symbol?.kind === 'library') warn(node, 'Expected a qualified library function such as ' + name + '.function(...).');
+      else if (hostCall && symbol?.kind !== 'host') warn(node, 'Unknown HOST function ' + name + '.');
       else if (symbol?.kind === 'host' && !hostCall) warn(node, 'Assign the result of ' + name + '(...) to an I register.');
       else if (call && !symbol) sites.push({ ...span, kind: 'job' });
       else if (!symbol && node.type === 'identifier' && profileNames.has(name)) {

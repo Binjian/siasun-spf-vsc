@@ -5,6 +5,7 @@ import type { Dialect } from './catalog';
 import type { FormatOptions } from './formatter';
 import { SpfDocument } from './service';
 import { plusId } from './plus';
+import { libraryCatalog } from './libraryLanguage';
 
 const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
@@ -25,8 +26,8 @@ connection.onInitialize(async ({ capabilities, initializationOptions }) => {
   return {
     capabilities: {
       textDocumentSync: { openClose: true, change: TextDocumentSyncKind.Incremental },
-      completionProvider: { triggerCharacters: [' ', '[', '#', '=', '"'] },
-    signatureHelpProvider: { triggerCharacters: [' ', '=', '(', ','] },
+      completionProvider: { triggerCharacters: [' ', '[', '#', '=', '"', '.'] },
+      signatureHelpProvider: { triggerCharacters: [' ', '=', '(', ','] },
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
@@ -44,7 +45,9 @@ async function configure(document: TextDocument) {
     : undefined;
   const dialect = settings?.dialect === 'rc4' ? 'rc4' : 'rc5';
   const aliases = new Set<string>(Array.isArray(settings?.profileNames) ? settings.profileNames : []);
-  return { service: new SpfDocument(document, dialect, analyzer, aliases), diagnostics: settings?.diagnostics !== false };
+  const libraries = document.languageId === plusId ? libraryCatalog(settings?.libraryCatalog) : undefined;
+  return { service: new SpfDocument(document, dialect, analyzer, aliases, libraries),
+    diagnostics: settings?.diagnostics !== false };
 }
 
 const sessions = new Map<string, ReturnType<typeof configure>>();
