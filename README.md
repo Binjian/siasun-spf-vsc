@@ -35,7 +35,7 @@ END
 以下两项设置默认为 `true`，可分别在用户或工作区设置中改为 `false`。
 
 - `siasunSpf.autoFormatOnOpen` 在打开文件时按识别出的版本格式化一次。关闭此项后仍会识别版本。
-- `siasunSpf.autoRewriteOnDialectChange` 在手动切换当前文件的 RC4 和 RC5 版本时转换指令。如果只想更改语法检查和补全所用的版本，请先关闭此项。
+- `siasunSpf.autoRewriteOnDialectChange` 在手动切换当前文件的 RC4 和 RC5 版本时转换指令。只想临时切换语法检查和补全时，请选择 **Use RC4 without rewriting** 或 **Use RC5 without rewriting**。
 
 每次自动编辑都可以一次撤销。扩展不会主动保存文件，VS Code 的自动保存设置仍然生效。转换支持常见的赋值、算术、数字 I/O、条件跳转和基本运动指令。转为 RC4 时，扩展会为带引号的标签分配数字编号，并同步更新跳转目标。下表中 `MOVJ` 和 `MOVL` 的 `CNT=0` 对应 `FINE`。
 
@@ -48,7 +48,9 @@ END
 | 关节运动 | `MOVJ P1 VJ=20 ACC=50 CNT=0` | `MOVJ P[1] V = 20 ACC = 50 FINE` |
 | 直线运动 | `MOVL PR2 VL=50 ACC=50 CNT=0` | `MOVL PR[2] V = 50 ACC = 50 FINE` |
 
-遇到不支持的指令、语法错误、重复标签或找不到跳转目标时，扩展仍会切换版本，但会发出警告并保留全部原文。**使用前请复核转换结果。** 语法和标签检查无法确认两个控制器上的执行效果相同。
+撤销或重做转换时，编辑器会同步切换版本。在文件保持打开且转换结果未改动的情况下直接切回原版本，可以恢复原文和标签名。标签重新编号或运动停止方式发生转换时，扩展会提示复核。
+
+遇到不支持的指令、语法错误、重复标签或找不到跳转目标时，扩展仍会切换版本，但会发出警告并保留全部原文。点击 **Show Source** 可定位到问题行。**使用前请复核转换结果。** 语法和标签检查无法确认两个控制器上的执行效果相同。
 
 ## 本地检查
 
@@ -194,7 +196,7 @@ When you open a `.spf` or `.txt` file in **SIASUN SPF** mode, the VS Code extens
 Both settings below default to `true`. Set either to `false` in user or workspace settings to turn it off.
 
 - `siasunSpf.autoFormatOnOpen` formats the file once on open. Detection still runs when this setting is off.
-- `siasunSpf.autoRewriteOnDialectChange` converts instructions when you explicitly switch the file between RC4 and RC5. Turn this off first if you only want to change the dialect for language features.
+- `siasunSpf.autoRewriteOnDialectChange` converts instructions when you explicitly switch the file between RC4 and RC5. Choose **Use RC4 without rewriting** or **Use RC5 without rewriting** to change language features just this once.
 
 You can undo each automatic edit in one step. The extension does not save the file itself. VS Code's Auto Save settings still apply.
 
@@ -209,7 +211,9 @@ Conversion covers common assignments, arithmetic, digital I/O, branches and basi
 | Joint move | `MOVJ P1 VJ=20 ACC=50 CNT=0` | `MOVJ P[1] V = 20 ACC = 50 FINE` |
 | Linear move | `MOVL PR2 VL=50 ACC=50 CNT=0` | `MOVL PR[2] V = 50 ACC = 50 FINE` |
 
-If an instruction is unsupported, syntax is invalid or labels are duplicate or unresolved, the extension switches dialects, warns you and leaves the entire source unchanged. **Review conversions before use.** Syntax and label checks cannot confirm equivalent behavior on the two controllers.
+Undo and Redo restore the file's dialect with its text. Switch back while the converted file is still open and unchanged to restore the original text and label names. The extension flags changes to label numbering and motion stops for review.
+
+If an instruction is unsupported, syntax is invalid or labels are duplicate or unresolved, the extension switches dialects, warns you and leaves the entire source unchanged. Choose **Show Source** to jump to the problem line. **Review conversions before use.** Syntax and label checks cannot confirm equivalent behavior on the two controllers.
 
 ### Local checks
 

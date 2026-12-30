@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Undo and Redo now restore the file's dialect along with its text. Switching back while the converted file is still open and unchanged also restores original label names and formatting.
+- Choose **Use RC4 without rewriting** or **Use RC5 without rewriting** for a single switch without changing your settings.
+- Review warnings about label renumbering and motion stops. If a conversion fails, use **Show Source** to jump to the problem line.
+
 ## 0.4.0
 
 - Detect RC4 or RC5 and format `.spf` and `.txt` files on open in VS Code's SIASUN SPF mode. Ambiguous files show **SPF RC5 (assumed)** with a hint in the status bar.
