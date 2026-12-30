@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Complete and check bounded UTF-8 strings, named enum values, byte buffers and writable register arrays for C, C++ and Rust calls in RC4 and RC5 SPF+.
+- Keep syntax highlighting and signature help accurate when quoted arguments contain escapes, commas or comment markers.
+- Review decoded arguments, return values and named `INOUT` updates in each offline call trace. Use the matching parser and compiler from `spf-libraries-phase10-v1`.
+
 ## 0.8.0
 
 - Complete approved SPF+ library calls and record fields, inspect signatures, and locate invalid imports, arguments and destinations.

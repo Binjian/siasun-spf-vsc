@@ -86,12 +86,18 @@ END
 
 ## 在 SPF+ 中使用 C、C++ 和 Rust 库
 
-在受信任的工作区中，将 `siasunSpf.pythonPath` 指向安装了 `spf-libraries-v2` 版解析器和编译器的 Python 3.12 或更高版本环境。参考[示例 SDK](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-v2)，在示例仓库执行 `python typed_demo.py --build-only --build-dir sdk`，然后打开 `sdk/program.spfplus`。
+在受信任的工作区中，将 `siasunSpf.pythonPath` 指向安装了 `spf-libraries-phase10-v1` 版解析器和编译器的 Python 3.12 或更高版本环境。参考[示例 SDK](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-phase10-v1)，在示例仓库执行 `python typed_demo.py --build-only --build-dir sdk`，然后打开 `sdk/program.spfplus`。
 
 1. 选择 **Inspect SPF+ Libraries**，指定 RC4 或 RC5、`sdk/spf-libraries.toml` 和静态或动态链接方式。确认后，Clang 会读取头文件。请先核对清单、头文件和本地工具链。
 2. 在 `R[1] = geometry.` 后按 **Ctrl+Space** 查看可用函数。在调用中输入 `$target.` 查看结构体字段。编辑时仅使用当前文档的内存签名。**Check SPF+ Calls Against Inspected Libraries** 使用这些签名和本地解析器检查完整程序。
 3. 选择 **Run SPF+ Libraries Offline** 重新检查 SDK。请核对导入列表和所选文件，确认后仅运行一次。输出面板 **SIASUN SPF+ Libraries** 显示调用位置、结果和最终寄存器。原生程序具有当前用户的系统权限，执行环境不会连接机器人。
 4. **Forget SPF+ Library Signatures** 清除当前文档的签名。切换链接方式、修改 SDK 或更换目标版本后，请重新检查。
+
+要试用字符串、枚举、字节缓冲区和寄存器回写，请执行 `python parameters_demo.py --build-only --build-dir params`。分别打开 `params/program.spfplus` 和 `params/buffers.spfplus`，检查 `params/spf-libraries.toml`。两份程序均支持 RC4、RC5 以及静态和动态链接。
+
+- 字符串使用 JSON 双引号和转义规则。示例上限为 16 个 UTF-8 字节，`"关节"` 占 6 个字节，不允许内嵌 NUL。
+- 在枚举参数处按 **Ctrl+Space** 选择 `"Idle"` 或 `"Run"`。也可传入已声明的整数值或存有该值的 I 寄存器。字节缓冲区的每个值必须在 0 到 255 之间。
+- `INOUT` 数组中的寄存器须已初始化、互不重复，并且不能与返回值目标重叠。整数、布尔值和字节用 I 寄存器，浮点数用 R 寄存器。运行前请核对补全提供的寄存器。输出面板按调用显示输入快照、返回值和各参数的回写值。
 
 使用受约束代码块生成和修复命令时，可以选择将已检查的库签名提供给模型。请在确认窗口中核对要发送给提供方的签名。扩展会在预览差异前，根据本地缓存的签名检查建议代码。生成和修复过程不会执行库函数。
 
@@ -315,7 +321,7 @@ For the example, reserve a free integer register in `siasunSpf.scratchRegisters`
 
 ### Precompiled C, C++ and Rust libraries
 
-Opening or editing SPF+ uses the bundled parser. A trusted workspace and an explicit command are required to inspect headers or execute a program. Set `siasunSpf.pythonPath` to Python 3.12+ with the [parser](https://gitlab.com/siasunx1/tree-sitter-siasun/-/tree/spf-libraries-v2) and [compiler](https://gitlab.com/siasunx1/siasun-spf-compiler/-/tree/spf-libraries-v2) from `spf-libraries-v2`. Install the matching SDK toolchain described in the [demo](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-v2).
+Opening or editing SPF+ uses the bundled parser. A trusted workspace and an explicit command are required to inspect headers or execute a program. Set `siasunSpf.pythonPath` to Python 3.12+ with the [parser](https://gitlab.com/siasunx1/tree-sitter-siasun/-/tree/spf-libraries-phase10-v1) and [compiler](https://gitlab.com/siasunx1/siasun-spf-compiler/-/tree/spf-libraries-phase10-v1) from `spf-libraries-phase10-v1`. Install the matching SDK toolchain described in the [demo](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-phase10-v1).
 
 From that demo directory, run `python typed_demo.py --build-only --build-dir sdk` and open `sdk/program.spfplus`. The following excerpt uses the C library.
 
@@ -334,6 +340,27 @@ R[2] = geometry.c_total([$target.x, $target.y, $target.x])
 Only run trusted libraries. Native code can access files, launch processes and use the network with your account privileges. The offline VM simulates robot operations. A matching header cannot establish that an arbitrary binary implements the declared ABI.
 
 When generating or repairing a constrained block, choose which inspected library names to include. Review the inert signature data in the confirmation dialog before sharing it with the configured provider. The extension checks the proposed source against the local signatures before offering a diff. Guidance never executes library functions.
+
+#### Strings, enums, bytes and writable arguments
+
+Run `python parameters_demo.py --build-only --build-dir params` in the demo checkout. Open `params/program.spfplus` or `params/buffers.spfplus` and inspect `params/spf-libraries.toml`. Both examples work with RC4 and RC5 under static and dynamic linkage. Try this shorter program with the same SDK.
+
+```text
+IMPORT LIBRARY geometry
+IMPORT LIBRARY filtering
+I[1] = 1
+I[2] = 2
+I[3] = 3
+I[4] = geometry.c_adjust("轴", [I[1], I[2], I[3]])
+I[5] = filtering.rust_transform("Run", [0, 128, 255], [I[1], I[2], I[3]])
+```
+
+The trace shows the inputs before each call and the updated `INOUT` values by parameter name. The first call adds three to each register because `"轴"` takes three UTF-8 bytes. It returns 15 and writes back `[4, 5, 6]`. The second call reads those values and returns 0, the value of `Idle`.
+
+- Use double-quoted JSON strings. The byte limit applies after decoding escapes. This SDK accepts up to 16 bytes and forbids embedded NULs.
+- Press **Ctrl+Space** in an enum argument for member names. You can also pass a declared numeric value or an I register holding one. Store the result in an I register.
+- A `BUFFER BYTE[3]` takes exactly three values in the range 0–255. Read-only inputs can share registers with writable arguments.
+- Each `INOUT` array requires initialized, distinct writable registers. Use I for integers, Booleans and bytes, or R for real and double values. Review the suggested registers before running. The result destination and all writable arguments must be disjoint, including aliases.
 
 ### Embedded host functions
 
