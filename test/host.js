@@ -23,11 +23,11 @@ async function replace(editor, source) {
   assert.ok(await editor.edit(edit => edit.replace(range, source)));
 }
 
-async function expectDiagnostics(doc, dialect) {
+async function expectDiagnostics(doc, dialect, matches = () => true) {
   const deadline = Date.now() + 10000;
   do {
     const problems = vscode.languages.getDiagnostics(doc.uri);
-    if (dialect ? problems.length && problems.every(p => p.source === 'SIASUN ' + dialect) : !problems.length) {
+    if (dialect ? problems.length && problems.every(p => p.source === 'SIASUN ' + dialect) && matches(problems) : !problems.length) {
       return problems;
     }
     await delay(50);
@@ -266,7 +266,9 @@ exports.run = async function run() {
   }
   assert.ok(!jobs.includes('smoke.spf'), 'CALL must omit this file');
   await replace(editor, 'NOP\nGOTO "missing"\nEND');
-  const warnings = await expectDiagnostics(doc, 'RC5');
+  // The preceding incomplete CALL can still have an RC5 diagnostic in flight.
+  const warnings = await expectDiagnostics(doc, 'RC5',
+    problems => problems.some(problem => doc.getText(problem.range) === '"missing"'));
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0].severity, vscode.DiagnosticSeverity.Warning);
   assert.equal(doc.getText(warnings[0].range), '"missing"');
