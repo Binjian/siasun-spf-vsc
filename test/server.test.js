@@ -63,6 +63,8 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   });
   assert.equal(capabilities.textDocumentSync.change, TextDocumentSyncKind.Incremental);
   assert.equal(capabilities.referencesProvider, true);
+  assert.ok(capabilities.completionProvider.triggerCharacters.includes(' '));
+  assert.ok(capabilities.signatureHelpProvider.triggerCharacters.includes('='));
   assert.equal(capabilities.renameProvider.prepareProvider, true);
   for (const feature of ['completion', 'hover', 'definition', 'documentSymbol', 'documentFormatting', 'documentRangeFormatting']) {
     assert.ok(capabilities[feature + 'Provider'], feature);
@@ -149,6 +151,21 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   });
   assert.deepEqual(plan.edits, await rewrite(1));
   assert.match(plan.warnings.join(' '), /FINE/);
+
+  const command = { textDocument: { uri: legacy }, position: { line: 1, character: 7 } };
+  const hints = await rpc.sendRequest('textDocument/signatureHelp', command);
+  assert.match(hints.signatures[0].label, /VJ=.*ACC=.*CNT=/);
+  const points = await rpc.sendRequest('textDocument/completion', command);
+  assert.ok(points.some(item => item.label === 'P1'));
+  await rpc.sendNotification('textDocument/didChange', {
+    textDocument: { uri: modern, version: 3 },
+    contentChanges: [{ text: 'NOP\nCALL \nGOTO "lo\nLABEL "loop"\nEND' }],
+  });
+  const jobs = await request('completion', { position: { line: 1, character: 5 } });
+  assert.deepEqual(jobs.map(item => item.label), ['legacy.spf']);
+  const labels = await request('completion', { position: { line: 2, character: 8 } });
+  assert.deepEqual(labels.map(item => item.label), ['"loop"']);
+  assert.equal(labels[0].textEdit.range.end.character, 8);
 
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');

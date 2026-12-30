@@ -176,6 +176,21 @@ exports.run = async function run() {
   await replace(editor, rc5);
   await expectDiagnostics(doc);
   await checkProviders(uri, /P\[1\]/, '"ready"');
+  const operands = async (line, column) => {
+    const result = await execute('vscode.executeCompletionItemProvider', uri, new vscode.Position(line, column));
+    return result.items.map(item => item.label.label ?? item.label);
+  };
+  assert.ok((await operands(1, 5)).includes('PR[]'));
+  assert.ok((await operands(2, 6)).includes('"ready"'));
+  const hints = await execute('vscode.executeSignatureHelpProvider', uri, new vscode.Position(1, 10));
+  assert.match(hints.signatures[0].label, /V = speed.*ACC.*FINE/);
+  assert.equal(hints.activeParameter, 1);
+  await replace(editor, 'NOP\nCALL \nEND');
+  const jobs = await operands(1, 5);
+  for (const job of ['modern.spf', 'shared.SPF', 'export.txt', 'second.TXT']) {
+    assert.ok(jobs.includes(job), 'Expected ' + job + ' among ' + jobs);
+  }
+  assert.ok(!jobs.includes('smoke.spf'), 'CALL must omit this file');
   await replace(editor, 'NOP\nGOTO "missing"\nEND');
   const warnings = await expectDiagnostics(doc, 'RC5');
   assert.equal(warnings.length, 1);

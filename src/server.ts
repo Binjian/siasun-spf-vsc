@@ -11,8 +11,10 @@ let analyzer: Awaited<ReturnType<typeof createAnalyzer>>;
 let canConfigure = false;
 let snippets = false;
 let versionedEdits = false;
+let workspaceJobs = false;
 
-connection.onInitialize(async ({ capabilities }) => {
+connection.onInitialize(async ({ capabilities, initializationOptions }) => {
+  workspaceJobs = initializationOptions?.workspaceJobs === true;
   canConfigure = capabilities.workspace?.configuration === true;
   versionedEdits = capabilities.workspace?.workspaceEdit?.documentChanges === true;
   snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
@@ -20,7 +22,8 @@ connection.onInitialize(async ({ capabilities }) => {
   return {
     capabilities: {
       textDocumentSync: { openClose: true, change: TextDocumentSyncKind.Incremental },
-      completionProvider: {},
+      completionProvider: { triggerCharacters: [' ', '[', '#', '=', '"'] },
+      signatureHelpProvider: { triggerCharacters: [' ', '='] },
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,
@@ -45,7 +48,7 @@ const timers = new Map<string, NodeJS.Timeout>();
 
 // Wait for per-file settings without using a stale dialect, offset or document
 // if another notification arrives while the client is answering.
-async function withDocument<T>(uri: string, run: (service: SpfDocument, diagnostics: boolean) => T) {
+async function withDocument<T>(uri: string, run: (service: SpfDocument, diagnostics: boolean) => T | Promise<T>) {
   const document = documents.get(uri);
   if (!document) return null;
   let session = sessions.get(uri);
@@ -64,7 +67,8 @@ async function withDocument<T>(uri: string, run: (service: SpfDocument, diagnost
     return null;
   }
   if (document.version !== version) return null;
-  return run(state.service, state.diagnostics);
+  const result = await run(state.service, state.diagnostics);
+  return sessions.get(uri) === session && document.version === version ? result : null;
 }
 
 function cancelCheck(uri: string) {
@@ -99,8 +103,27 @@ documents.onDidClose(({ document: { uri } }) => {
   void connection.sendDiagnostics({ uri, diagnostics: [] });
 });
 
-connection.onCompletion(({ textDocument, position }) =>
-  withDocument(textDocument.uri, service => service.completions(position, snippets)));
+function openJobs(uri: string) {
+  return documents.keys().flatMap(key => {
+    if (key === uri || !/\.(spf|txt)$/i.test(key)) return [];
+    try {
+      return [decodeURIComponent(new URL(key).pathname.split('/').pop()!)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+connection.onCompletion(({ textDocument: { uri }, position }, token) =>
+  withDocument(uri, async service => {
+    if (!service.needsJobs(position)) return service.completions(position, snippets);
+    const jobs = workspaceJobs
+      ? await connection.sendRequest<string[]>('siasunSpf/jobNames', { uri }, token).catch(() => openJobs(uri))
+      : openJobs(uri);
+    return token.isCancellationRequested ? [] : service.completions(position, snippets, jobs);
+  }));
+connection.onSignatureHelp(({ textDocument, position }) =>
+  withDocument(textDocument.uri, service => service.signatureHelp(position)));
 connection.onHover(({ textDocument, position }) =>
   withDocument(textDocument.uri, service => service.hover(position)));
 connection.onDefinition(({ textDocument, position }) =>

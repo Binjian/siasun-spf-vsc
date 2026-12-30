@@ -16,7 +16,8 @@ const assets = {};
 function include(file) {
   assets[file.split(path.sep).join('/')] = file;
 }
-for (const name of ['analysis', 'catalog', 'formatter', 'inference', 'labels', 'rewrite', 'sections', 'server', 'service']) include('out/' + name + '.js');
+for (const name of ['analysis', 'catalog', 'formatter', 'inference', 'intellisense', 'labels', 'rewrite',
+  'sections', 'server', 'service']) include('out/' + name + '.js');
 for (const file of ['package.json', 'LICENSE.txt', 'parsers/rc4.wasm', 'parsers/rc5.wasm',
   'node_modules/web-tree-sitter/package.json', 'node_modules/web-tree-sitter/tree-sitter.cjs',
   'node_modules/web-tree-sitter/tree-sitter.wasm']) include(file);

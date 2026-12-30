@@ -126,6 +126,7 @@ export async function activate(context: vscode.ExtensionContext) {
     transport: TransportKind.stdio,
   }, {
     documentSelector: [{ language }],
+    initializationOptions: { workspaceJobs: true },
     middleware: {
       didOpen(doc, next) {
         const sent = next(doc);
@@ -150,6 +151,17 @@ export async function activate(context: vscode.ExtensionContext) {
       },
     },
   });
+
+  // Search lazily on CALL. Only file names are needed, never job contents.
+  context.subscriptions.push(lsp.onRequest('siasunSpf/jobNames', async ({ uri }: { uri: string }, token: vscode.CancellationToken) => {
+    const source = vscode.Uri.parse(uri);
+    const folder = workspace.getWorkspaceFolder(source) ??
+      (source.scheme === 'untitled' && workspace.workspaceFolders?.length === 1 ? workspace.workspaceFolders[0] : undefined);
+    if (!folder) return [];
+    const pattern = new vscode.RelativePattern(folder, '**/*.{[sS][pP][fF],[tT][xX][tT]}');
+    const matches = await workspace.findFiles(pattern, undefined, 500, token);
+    return matches.filter(file => file.toString() !== uri).map(file => file.path.split('/').pop()!);
+  }));
 
   async function refreshSettings() {
     updateStatus();

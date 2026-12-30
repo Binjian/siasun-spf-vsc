@@ -6,6 +6,7 @@ import {
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type { Analysis, createAnalyzer, Span } from './analysis';
 import { catalog, Dialect, snippetExample } from './catalog';
+import { operandCompletions, signatureHelp } from './intellisense';
 import { prepareRename, references, renameLabel } from './labels';
 
 type Analyzer = Awaited<ReturnType<typeof createAnalyzer>>;
@@ -46,9 +47,30 @@ export class SpfDocument {
     ));
   }
 
-  completions(position: Position, snippets: boolean): CompletionItem[] {
+  needsJobs(position: Position) {
+    const prefix = this.doc.getText(Range.create(position.line, 0, position.line, position.character));
+    return /(?:^|:)\s*CALL\s+[\w.]*$/i.test(prefix) && !this.ignored(this.doc.offsetAt(position) - 1);
+  }
+
+  signatureHelp(position: Position) {
+    return signatureHelp(this.doc.getText(), this.doc.offsetAt(position), this.dialect, this.analysis);
+  }
+
+  completions(position: Position, snippets: boolean, jobs: readonly string[] = []): CompletionItem[] {
     const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
-    if (!/^\s*\w*$/.test(prefix) || this.ignored(this.doc.offsetAt(position))) return [];
+    const offset = this.doc.offsetAt(position);
+    if (!/^\s*\w*$/.test(prefix)) {
+      const text = this.doc.getText();
+      let analysis = this.analysis;
+      // An unfinished quote can swallow later definitions in a multiline
+      // string. Recover labels on a temporary copy, keeping real edit ranges.
+      if (this.dialect === 'rc5' && /\bGOTO\s+"[^"]*$/i.test(prefix) &&
+          !/^[^\r\n"]*"/.test(text.slice(offset))) {
+        analysis = this.analyzer.analyze(text.slice(0, offset) + '"' + text.slice(offset), this.dialect);
+      }
+      return operandCompletions(text, offset, this.dialect, analysis, jobs, snippets);
+    }
+    if (this.ignored(offset)) return [];
     return catalog(this.dialect).flatMap(entry => entry.snippet ? [{
       label: entry.label,
       kind: CompletionItemKind.Snippet,
