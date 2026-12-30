@@ -195,6 +195,12 @@
           "scope": "resource",
           "description": "Dialect for new programs and files set to Use configured default. Opening a .spf or .txt file detects the dialect and uses RC5 if unsure."
         },
+        "siasunSpf.autoCloseBlocks": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Insert the matching terminator and indent the body when you press Enter after a complete SPF block header."
+        },
         "siasunSpf.autoFormatOnOpen": {
           "type": "boolean",
           "default": true,

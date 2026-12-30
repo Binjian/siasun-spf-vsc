@@ -205,6 +205,23 @@ exports.run = async function run() {
   assert.ok(await editor.insertSnippet(loop.insertText, doc.lineAt(1).range));
   assert.equal(text(doc), 'NOP\nWHILE I[1] < 3\n    I[1] = I[1] + 1\nENDWHILE\nEND');
   await execute('leaveSnippet');
+  const header = 'NOP\nIF I[1] == 1\nEND';
+  async function enterAfterHeader() {
+    await replace(editor, header);
+    const end = doc.lineAt(1).range.end;
+    editor.selection = new vscode.Selection(end, end);
+    await execute('type', { text: '\n' });
+  }
+  assert.equal(config.get('autoCloseBlocks'), true);
+  await enterAfterHeader();
+  await expectText(doc, 'NOP\nIF I[1] == 1\n    \nENDIF\nEND');
+  assert.ok(editor.selection.active.isEqual(new vscode.Position(2, 4)));
+  await execute('undo');
+  await expectText(doc, header);
+  await config.update('autoCloseBlocks', false, target);
+  await enterAfterHeader();
+  assert.doesNotMatch(text(doc), /ENDIF/);
+  await config.update('autoCloseBlocks', true, target);
   await settings.update('defaultFormatter', 'robot-tools.siasun-spf', target, true);
   await settings.update('formatOnSave', true, target, true);
   await replace(editor, 'NOP\nLABEL "start"\n  IF I[1] == 0\n\tI [ 1 ]=( 2+3 )*4  \nENDIF\nEND');

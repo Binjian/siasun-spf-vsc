@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DidChangeConfigurationNotification, LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import { registerAssistant } from './assistant';
+import { registerBlockCompletion } from './blocks';
 import type { RewritePlan } from './analysis';
 import { catalog, Dialect } from './catalog';
 import type { Edit, FormatOptions } from './formatter';
@@ -277,6 +278,7 @@ export async function activate(context: vscode.ExtensionContext) {
       document: editor?.document,
     };
   }
+  registerBlockCompletion(vscode, context, dialect);
   registerAssistant(vscode, context, activeSource, openProgram);
   registerSidebar(vscode, context, activeSource, openProgram);
   updateStatus();
