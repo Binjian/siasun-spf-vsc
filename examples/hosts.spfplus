@@ -1,0 +1,22 @@
+// Trusted offline exercise. Each function receives integers by value.
+HOST PYTHON calculate(x: INT) -> INT
+    return x * 2
+ENDHOST
+
+HOST RUST compensate(x: INT, offset: INT) -> INT
+    x + offset
+ENDHOST
+
+HOST C subtract_loss(x: INT) -> INT
+    return (long long)x - 1;
+ENDHOST
+
+HOST CPP clamp_speed(x: INT) -> INT
+    return std::clamp(x, 0, 100);
+ENDHOST
+
+I[1] = 21
+I[2] = calculate(I[1])
+I[3] = compensate(I[2], 10)
+I[4] = subtract_loss(I[3])
+I[5] = clamp_speed(I[4])

@@ -38,6 +38,14 @@ for (const dialect of ['rc4', 'rc5']) {
   const inspect = (source, other) => runHostTool(python, { dialect, mode: 'inspect-hosts', source, ...other });
   const run = (source, allow, other) => runHostTool(python, { dialect, mode: 'run-hosts', source, allow, ...other });
 
+  check('the shipped four-language example ends at 51', async () => {
+    const example = fs.readFileSync(path.join(__dirname, '../examples/hosts.spfplus'), 'utf8');
+    const result = await run(example, languages);
+    assert.equal(result.error, undefined);
+    assert.deepEqual(result.trace.map(row => row.result), [42, 52, 51, 51]);
+    assert.equal(result.registers[reg(5)], 51);
+  });
+
   check('inspection and real workers agree on signatures, locations, values and symbolic output', async () => {
     const view = await inspect(program);
     assert.equal(view.error, undefined);

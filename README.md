@@ -77,6 +77,7 @@ END
 
 - 扩展按选定的 RC4 或 RC5 语法解析 `#INST` 段。对于可识别的完整作业，还会检查 `#PARAM` 中重复、缺失或未使用的示教点、轴数和坐标系格式。在点位上按 **F12** 可跳转到定义，按 **F2** 可修改当前作业中的点位编号。对直接 `CALL` 目标按 **F12** 可查找工作区内的作业。
 - 新建 `.spfplus` 或 `.spf+` 文件可使用独立的 SPF+ 模式，支持常量、别名、过程和结构化循环。原生 SPF 格式化和方言转换不会改写 SPF+ 源码。
+- 支持在 SPF+ 中嵌入 Python、Rust、C 和 C++。在受信任的工作区中，用 **Inspect SPF+ Hosts** 查看调用位置，或用 **Run SPF+ Hosts Offline** 选择 RC4 或 RC5 并确认本次运行。运行需要支持 HOST 的解析器、编译器和对应的本机工具链。机器人在虚拟机中模拟，嵌入代码以当前用户权限运行，可以访问文件和网络。请先审阅完整源码。[示例和配置](#embedded-host-functions)
 - 在受信任的工作区中，可通过 **Compile SPF+ to New Editor** 选择 RC4 或 RC5，并将生成的主程序或过程打开到新的编辑器。**Check Full Job and Controller Profile** 可执行完整作业和控制器配置检查。这两条命令要求安装支持 SPF+ 的 `tree-sitter-siasun` Python 包。用 `siasunSpf.pythonPath` 指定解释器，用 `siasunSpf.scratchRegisters` 显式预留临时 I 寄存器。请参阅下方 [SPF+ 示例](#spf-authoring)。
 - RC5 程序须以 `NOP` 开头、以 `END` 结尾，中间不能留空行。普通运动指令和特定应用的运动指令使用不同的语法。RC4 还支持检查程序片段。
 - 每个文件最多显示 100 条问题。文件长度超过 100 万个 UTF-16 代码单元时，扩展会跳过本地分析。解析超时会显示警告。
@@ -296,6 +297,35 @@ ENDREPEAT
 **Compile SPF+ to New Editor** and **Check Full Job and Controller Profile** run only on explicit request in a trusted workspace. Install the [parser's Python binding](https://gitlab.com/siasunx1/tree-sitter-siasun) from revision `d028a51` or a compatible build in a Python 3.12+ virtual environment. In the parent checkout, run `python -m pip install ./vendors/treesitter4robotcode/vendors/tree-sitter-siasun` from the repository root. Set `siasunSpf.pythonPath` to the environment's interpreter. The extension runs it in isolated mode and sends the active document through standard input.
 
 For the example, reserve a free integer register in `siasunSpf.scratchRegisters`, such as `[80]` if I80 is unused by the project. The default is empty. Choose RC4 or RC5, then select the main program or a generated procedure. Each selection opens in an untitled editor. Run the command again to open another job. Supply any external job names through the selected profile's `jobs` inventory. Check the generated names, taught positions and register allocation before use. These commands never execute programs or contact a controller.
+
+### Embedded host functions
+
+Open [hosts.spfplus](https://gitlab.com/siasunx1/siasun-spf-vsc/-/blob/master/examples/hosts.spfplus) for a four-language example, or try the following in a new SPF+ document.
+
+```text
+HOST PYTHON twice(x: INT) -> INT
+    return x * 2
+ENDHOST
+I[1] = twice(21)
+```
+
+Use **Ctrl+Space** for declarations, guest keywords and parameter names. Use **F12** on a call to open the definition. The language server checks the SPF+ call and signature as you type. TextMate delegates body coloring to the installed language grammars. Editing a file never starts guest tools.
+
+For inspection or execution, choose a trusted workspace and set `siasunSpf.pythonPath` to a Python 3.12+ environment with the [parser](https://gitlab.com/siasunx1/tree-sitter-siasun/-/tree/spf-hosts-v1) and [compiler](https://gitlab.com/siasunx1/siasun-spf-compiler/-/tree/spf-hosts-v1) at `spf-hosts-v1` or compatible revisions. Use a fresh environment or reinstall both if older builds share the same package versions. From the parent checkout, run the following in the active environment.
+
+```sh
+python -m pip install --force-reinstall ./vendors/siasun-spf-jupyter/third_party/tree_sitter_siasun-0.1.0.tar.gz ./vendors/siasun-spf-jupyter/third_party/siasun_spf_compiler-0.2.0.tar.gz
+```
+
+These archives ship with [siasun-spf-jupyter 0.3.0](https://gitlab.com/siasunx1/siasun-spf-jupyter/-/tree/spf-hosts-phase4-v1/third_party). Check that revision if the parent checkout still pins older dependencies.
+
+1. Choose **Inspect SPF+ Hosts**, then RC4 or RC5. The **SIASUN SPF+ Hosts** output channel lists signatures, body lines, calls and scratch use. Inspection links the current buffer without compiling or running guest bodies.
+2. Review the entire file. **Run SPF+ Hosts Offline** checks the current buffer, target and profile, then requests **Run Once** for the listed languages. The robot is simulated. Workers and compilers run **unsandboxed with your account privileges**, inherit the environment and can access files and the network. Cancellation cannot undo external effects.
+3. The output shows register values, VM steps, symbolic event count and the actual calls. Select **Show Trace** to jump to a call. The Python example returns 42 in `I1` on RC4 and `I[1]` on RC5. The four-language example ends at 51 in the fifth integer register. Look in **Problems** for mapped errors.
+
+Declare `HOST PYTHON`, `HOST RUST`, `HOST C` or `HOST CPP` (`C++` also works). Indent the body and put `ENDHOST` in column one. The call must occupy the entire right side of an integer register assignment. Arguments and results are signed 32-bit integers. Configure `siasunSpf.scratchRegisters` for computed arguments. Use standard-library Python, Rust 2021, C11 or C++17. Set `SPF_RUSTC`, `SPF_CC` or `SPF_CXX` in the editor environment to override compiler discovery.
+
+Each run begins with fresh VM state. Only reached functions build or run. The editor limits runs to 10,000 VM steps and 64 host calls. Native SPF export cannot include host functions. See the [compiler guide](https://gitlab.com/siasunx1/siasun-spf-compiler/-/blob/master/docs/hosts.md) for the full contract and worker limits.
 
 ### Constrained block proposals
 

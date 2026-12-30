@@ -3,7 +3,7 @@
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
   "description": "Edit RC4, RC5 and SPF+ programs with offline diagnostics, job and taught-point navigation, native formatting, and optional local compilation and AI assistance.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "robot-tools",
   "repository": {
     "type": "git",

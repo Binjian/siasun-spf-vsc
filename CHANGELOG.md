@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Edit typed Python, Rust, C and C++ host blocks in SPF+ with embedded coloring, snippets, completions, signature help and navigation.
+- Inspect RC4 or RC5 call sites in a trusted workspace. Run reviewed code with one-time approval and view actual arguments, results and source diagnostics.
+- Keep native SPF export separate from hosted execution. Guest processes have local user privileges.
+
 ## 0.6.0
 
 - Refresh the RC4 and RC5 grammars and add completions for byte operations, arc motion, point configuration, root-pass recording and fastening.

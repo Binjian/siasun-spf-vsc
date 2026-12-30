@@ -17,7 +17,16 @@ Set `SPF_TEST_PYTHON` to an interpreter with the matching parser wheel before ru
 `npm test` to exercise the four optional Python checks. They invoke the same isolated
 script used by the editor. No Python installation is needed for the WebAssembly or LSP tests.
 
-The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.6.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, all four WASM parsers, both TextMate grammars, the optional Python bridge, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
+Set `SPF_HOST_TEST_PYTHON` to an isolated Python 3.12+ interpreter with the
+host-enabled parser and compiler to include real worker tests in `npm test`.
+Install Rust 2021, C11 and C++17 toolchains on PATH or set `SPF_RUSTC`,
+`SPF_CC` and `SPF_CXX`. These tests execute the checked-in guest code with
+your local permissions. Both targets cover [the example](../examples/hosts.spfplus),
+body and call diagnostics, trace values, skipped calls, scratch allocation,
+missing permissions and execution limits. Mock command tests always run.
+The desktop and installed VSIX suites check registrations and editor providers.
+
+The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.7.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, all four WASM parsers, both TextMate grammars, the optional Python bridge, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
 To develop interactively, open this folder as a workspace and press **F5**. Open both counters in [examples](../examples) and check that the status bar detects each dialect. Use a copy to test switching dialects and undoing the rewrite. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
@@ -33,7 +42,7 @@ The first command tests the source build. The second installs the previously bui
 To keep the extension in your regular editor, install the package separately.
 
 ```sh
-code --install-extension ./siasun-spf-0.6.0.vsix
+code --install-extension ./siasun-spf-0.7.0.vsix
 ```
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
@@ -76,8 +85,8 @@ npm test
 npm run package:lsp
 cd dist
 ./siasun-spf-lsp --version
-sha256sum -c siasun-spf-lsp-0.6.0-linux-x64.tar.gz.sha256
-tar -tzf siasun-spf-lsp-0.6.0-linux-x64.tar.gz
+sha256sum -c siasun-spf-lsp-0.7.0-linux-x64.tar.gz.sha256
+tar -tzf siasun-spf-lsp-0.7.0-linux-x64.tar.gz
 ```
 
 `npm run build:lsp` embeds the compiled server, runtime dependencies, WASM
@@ -137,6 +146,8 @@ test token and confirm that the old credential is rejected.
 The bundled SPF+ parser comes from `tree-sitter-siasun` revision `c69493e19d9fb72413ddde0ff7cfb0c12204879d` (`spf-hosts-v1`) under `../treesitter4robotcode/vendors/tree-sitter-siasun`. RC4, RC5 and job grammars are unchanged from `d028a51`. All four grammars use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
 
 Only maintainers updating the grammars need that checkout and Clang with WebAssembly support and LLD. Run `npm run build:parsers` from this folder. The script uses the generated C sources and was tested with Clang 19. Set `CLANG` to choose another executable. Update the revision above, verify the fixtures and snippets, and review all four WASM files before committing a grammar change.
+
+Check that the grammar checkout includes `spf-hosts-v1` before rebuilding. A parent checkout may still pin an earlier parser. The checked-in WASM is sufficient for the normal build and editor tests.
 
 ## Publish to Visual Studio Marketplace
 
