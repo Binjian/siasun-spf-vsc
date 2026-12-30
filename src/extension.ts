@@ -15,6 +15,8 @@ import { registerHostCommands } from './hostCommands';
 import { registerLibraryCommands } from './libraryCommands';
 import { notebookFor, registerNotebooks, Notebooks } from './notebooks';
 import { registerNotebookDebug } from './notebookDebug';
+import { registerNotebookConversion } from './notebookConversion';
+import { registerNotebookSend } from './notebookSend';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -323,8 +325,8 @@ export async function activate(context: vscode.ExtensionContext) {
     await refreshSettings();
   }
 
-  async function openProgram(selected: Dialect, content?: string) {
-    const doc = await workspace.openTextDocument({ language, content: content ?? '' });
+  async function openProgram(selected: Dialect, content?: string, languageId = language) {
+    const doc = await workspace.openTextDocument({ language: languageId, content: content ?? '' });
     files.set(doc, { dialect: selected });
     await refreshSettings();
     const editor = await window.showTextDocument(doc, { preview: false });
@@ -372,6 +374,12 @@ export async function activate(context: vscode.ExtensionContext) {
     if (lsp.isRunning()) void lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
   });
   registerNotebookDebug(context, notebooks);
+  const sourceDialect = async (doc: Document) => {
+    await files.get(doc)?.opening;
+    return dialect(doc);
+  };
+  registerNotebookConversion(vscode, context, sourceDialect, notebooks.dialect, openProgram);
+  registerNotebookSend(context, notebooks, sourceDialect);
   const libraries = registerLibraryCommands(vscode, context, () => {
     if (lsp.isRunning()) return lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
   });

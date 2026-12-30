@@ -143,6 +143,24 @@
     ],
     "commands": [
       {
+        "command": "siasunSpf.toNotebook",
+        "title": "Create Notebook from SPF or SPF+ Source",
+        "category": "SIASUN SPF",
+        "enablement": "(editorLangId == siasun-spf || editorLangId == siasun-spf-plus) && resourceScheme != vscode-notebook-cell"
+      },
+      {
+        "command": "siasunSpf.fromNotebook",
+        "title": "Open Notebook Cells as SPF or SPF+ Drafts",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook"
+      },
+      {
+        "command": "siasunSpf.sendToNotebook",
+        "title": "Send Source or Selection to SPF Notebook",
+        "category": "SIASUN SPF",
+        "enablement": "(editorLangId == siasun-spf || editorLangId == siasun-spf-plus) && resourceScheme != vscode-notebook-cell && isWorkspaceTrusted"
+      },
+      {
         "command": "siasunSpf.showRegisters",
         "title": "Show Live Notebook Registers",
         "category": "SIASUN SPF",
@@ -312,6 +330,16 @@
       }
     ],
     "menus": {
+      "editor/context": [
+        {
+          "command": "siasunSpf.sendToNotebook",
+          "when": "(editorLangId == siasun-spf || editorLangId == siasun-spf-plus) && resourceScheme != vscode-notebook-cell && isWorkspaceTrusted"
+        },
+        {
+          "command": "siasunSpf.toNotebook",
+          "when": "(editorLangId == siasun-spf || editorLangId == siasun-spf-plus) && resourceScheme != vscode-notebook-cell"
+        }
+      ],
       "editor/title": [
         {
           "command": "siasunSpf.applyGuidance",

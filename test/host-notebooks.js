@@ -44,10 +44,29 @@ async function open(folder, dialect, sources) {
 }
 
 exports.checkNotebooks = async function checkNotebooks(folder, diagnostics) {
+  const config = vscode.workspace.getConfiguration('siasunSpf');
   for (const dialect of ['rc4', 'rc5']) {
+    await config.update('dialect', dialect, vscode.ConfigurationTarget.Workspace);
     const rc4 = dialect === 'rc4';
     const name = rc4 ? 'I1' : 'I[1]';
     const assign = rc4 ? 'SET I1 5' : 'I[1] = 5';
+    for (const [language, content, prefix] of [
+      ['siasun-spf', 'NOP\n' + assign + '\nEND', '%%program\n'],
+      ['siasun-spf-plus', 'I[1] = 4', '%%plus\n'],
+    ]) {
+      const source = await vscode.workspace.openTextDocument({ language, content });
+      await vscode.window.showTextDocument(source);
+      await execute('siasunSpf.toNotebook');
+      const created = vscode.window.activeNotebookEditor.notebook;
+      assert.equal(created.metadata.metadata.kernelspec.name, 'siasun-spf-' + dialect);
+      assert.equal(created.cellAt(0).document.getText().replaceAll('\r\n', '\n'), prefix + content);
+      assert.equal(created.cellAt(0).outputs.length, 0);
+      await execute('siasunSpf.fromNotebook');
+      const exported = vscode.window.activeTextEditor.document;
+      assert.notEqual(exported, source);
+      assert.equal(exported.languageId, language);
+      assert.equal(exported.getText().replaceAll('\r\n', '\n'), content);
+    }
     const book = await open(folder, dialect, [
       assign, rc4 ? 'INC I1' : 'I[1] = I[1] + 1', '%registers', '%trace', 'BAD_SPF', assign, '%registers',
     ]);
