@@ -121,6 +121,25 @@
     ],
     "commands": [
       {
+        "command": "siasunSpf.generateBlock",
+        "title": "Generate Constrained Block",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted && (editorLangId == siasun-spf || editorLangId == siasun-spf-plus)"
+      },
+      {
+        "command": "siasunSpf.repairBlock",
+        "title": "Repair Block with Guidance",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted && (editorLangId == siasun-spf || editorLangId == siasun-spf-plus)"
+      },
+      {
+        "command": "siasunSpf.applyGuidance",
+        "title": "Apply Guidance Proposal",
+        "category": "SIASUN SPF",
+        "icon": "$(check)",
+        "enablement": "isWorkspaceTrusted && resourceScheme == siasun-spf-guidance"
+      },
+      {
         "command": "siasunSpf.compilePlus",
         "title": "Compile SPF+ to New Editor",
         "category": "SIASUN SPF",
@@ -195,6 +214,11 @@
     "menus": {
       "editor/title": [
         {
+          "command": "siasunSpf.applyGuidance",
+          "when": "isWorkspaceTrusted && resourceScheme == siasun-spf-guidance",
+          "group": "navigation"
+        },
+        {
           "command": "siasunSpf.compilePlus",
           "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
         },
@@ -206,11 +230,25 @@
       ],
       "commandPalette": [
         {
+          "command": "siasunSpf.applyGuidance",
+          "when": "isWorkspaceTrusted && resourceScheme == siasun-spf-guidance"
+        },
+        {
           "command": "siasunSpf.applyDialectConversion",
           "when": "resourceScheme == siasun-spf-conversion"
         }
       ],
       "editor/context": [
+        {
+          "command": "siasunSpf.generateBlock",
+          "when": "isWorkspaceTrusted && (editorLangId == siasun-spf || editorLangId == siasun-spf-plus)",
+          "group": "siasunSpf@4"
+        },
+        {
+          "command": "siasunSpf.repairBlock",
+          "when": "isWorkspaceTrusted && (editorLangId == siasun-spf || editorLangId == siasun-spf-plus)",
+          "group": "siasunSpf@5"
+        },
         {
           "command": "siasunSpf.ask",
           "when": "editorLangId == siasun-spf && isWorkspaceTrusted",
@@ -252,7 +290,46 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Python executable with tree-sitter-siasun installed for explicit profile checks and SPF+ compilation. Defaults to python on Windows and python3 elsewhere."
+          "description": "Python with tree-sitter-siasun for profile checks and SPF+ compilation. Block proposals also require siasun-spf-guidance. Defaults to python on Windows and python3 elsewhere."
+        },
+        "siasunSpf.guidanceProvider": {
+          "type": "string",
+          "enum": ["offline", "ollama", "llamacpp"],
+          "default": "offline",
+          "scope": "machine",
+          "description": "Provider for explicit block proposals. Offline uses local rules. The other modes require SPF_GUIDANCE_URL in the extension host environment. Ollama also requires SPF_GUIDANCE_MODEL."
+        },
+        "siasunSpf.guidanceInventory": {
+          "type": "object",
+          "patternProperties": {
+            "^rc[45]$": {
+              "type": "object",
+              "properties": {
+                "registers": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 65535 } },
+                "procedures": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]{0,127}$" },
+                  "description": "Allowed local SPF+ procedure names in direct-source proposals." },
+                "outputs": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 65535 } },
+                "moves": { "type": "array", "items": {
+                  "type": "object",
+                  "required": ["name", "op", "point", "v", "acc", "cnt"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "op": { "type": "string", "enum": ["MOVJ", "MOVL"] },
+                    "point": { "type": "string" },
+                    "v": { "type": "integer", "minimum": 1 },
+                    "acc": { "type": "integer", "minimum": 1 },
+                    "cnt": { "type": "integer", "minimum": 0 }
+                  },
+                  "additionalProperties": false
+                } }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "default": {},
+          "scope": "resource",
+          "description": "Per-dialect choices for guided edits under rc4 and rc5. Registers default to integer indices 1–10. Outputs and reviewed moves are disabled until listed. The selected controller profile also applies."
         },
         "siasunSpf.scratchRegisters": {
           "type": "array",

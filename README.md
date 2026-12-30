@@ -83,6 +83,18 @@ END
 
 要关闭“问题”面板中的 SPF 诊断，请将 `siasunSpf.diagnostics` 设为 `false`。
 
+## 生成和修复选中的代码块（可选）
+
+在受信任的工作区中，将 `siasunSpf.pythonPath` 设为安装了 `siasun-spf-guidance`、`siasun-spf-compiler` 和支持 SPF+ 的 `tree-sitter-siasun` 的 Python 解释器。[安装命令和示例配置](#constrained-block-proposals)见下文。默认的 `siasunSpf.guidanceProvider` 是 `offline`，使用本地规则和 JSON 计划，无需模型或聊天服务。
+
+1. 在 SPF 或 SPF+ 编辑器中选中要替换的整行，右键选择 **Generate Constrained Block**。也可以将光标放在单独一行的注释上，用注释内容预填提示词。离线模式可试用 `Set I[1] to 0`。若需循环计数，先在 `siasunSpf.scratchRegisters` 中预留空闲的临时整数寄存器。
+2. 若自动转换不支持某个指令块，先在副本中选择目标版本并保留源码。选中该块，使用 **Repair Block with Guidance** 提交原文，或用生成命令描述目标行为。部分诊断也提供修复建议入口。离线修复限于少数错误，例如跳转标签拼写错误。
+3. 核对目标、提示词或修复源码及约束后，点击 **Generate Preview**。扩展在本地检查修改后的完整文档。复核警告和只读差异后，点击 **Apply Guidance Proposal** 才会修改原文。若文档、版本或相关设置已变更，请重新生成预览。迁移后仍需独立验证执行效果。
+
+`siasunSpf.profiles` 按版本指定寄存器范围、作业和点位。`siasunSpf.guidanceInventory` 中的 `registers` 默认允许 1 至 10 号整数寄存器，并排除越界和预留项。输出端口 `outputs`、完整运动参数 `moves` 及 SPF+ 直接生成时的无参过程名 `procedures` 均须显式指定。运动点必须在配置中登记。
+
+只有选择 `ollama` 或 `llamacpp` 并确认请求后，才会向指定模型服务发送数据。请为扩展宿主设置 `SPF_GUIDANCE_URL`。Ollama 还需 `SPF_GUIDANCE_MODEL`，llama.cpp 需启用 llguidance。请勿提交敏感内容。
+
 ## 代码格式化
 
 确认状态栏里的控制器版本后，运行 **格式化文档（Format Document）**，或选中几行代码并运行 **格式化选定内容（Format Selection）**。
@@ -284,6 +296,32 @@ ENDREPEAT
 **Compile SPF+ to New Editor** and **Check Full Job and Controller Profile** run only on explicit request in a trusted workspace. Install the [parser's Python binding](https://gitlab.com/siasunx1/tree-sitter-siasun) from revision `d028a51` or a compatible build in a Python 3.12+ virtual environment. In the parent checkout, run `python -m pip install ./vendors/treesitter4robotcode/vendors/tree-sitter-siasun` from the repository root. Set `siasunSpf.pythonPath` to the environment's interpreter. The extension runs it in isolated mode and sends the active document through standard input.
 
 For the example, reserve a free integer register in `siasunSpf.scratchRegisters`, such as `[80]` if I80 is unused by the project. The default is empty. Choose RC4 or RC5, then select the main program or a generated procedure. Each selection opens in an untitled editor. Run the command again to open another job. Supply any external job names through the selected profile's `jobs` inventory. Check the generated names, taught positions and register allocation before use. These commands never execute programs or contact a controller.
+
+### Constrained block proposals
+
+In a trusted workspace, point `siasunSpf.pythonPath` to a Python 3.12+ environment with the three packages below. From the parent repository root, install them together or supply matching wheels.
+
+```sh
+python -m pip install ./vendors/treesitter4robotcode/vendors/tree-sitter-siasun ./vendors/siasun-spf-compiler ./vendors/siasun-spf-guidance
+```
+
+The default `siasunSpf.guidanceProvider` is `offline`. It accepts a small set of English prompts and JSON plans without a model or chat account. To try a counter, reserve an unused scratch register and limit the permitted registers in your settings. This example assumes I[80] is free.
+
+```json
+{
+  "siasunSpf.scratchRegisters": [80],
+  "siasunSpf.profiles": { "rc5": { "register_bounds": { "I": [1, 99] } } },
+  "siasunSpf.guidanceInventory": { "rc5": { "registers": [1, 2] } }
+}
+```
+
+1. Select whole lines in an SPF or SPF+ editor and choose **Generate Constrained Block**. Try `Count 3 times by 2 in I[1]`. A standalone comment prefills the prompt. A cursor on an instruction inserts above it.
+2. For a block that automatic dialect conversion cannot translate, work on a copy with the target dialect selected without rewriting. Select the block and use **Repair Block with Guidance** to submit its source, or use the generation command to describe the desired behavior. A Quick Fix is also available on SIASUN diagnostics. Offline repairs cover a few cases such as an unambiguous misspelled jump target.
+3. Check the destination, prompt or repair source and constraints before choosing **Generate Preview**. Python checks the complete edited document locally. Review warnings and the read-only diff, then choose **Apply Guidance Proposal** to change the source. Regenerate if the document, dialect or relevant settings change. Verify migrated behavior independently.
+
+Set `profiles` per dialect for register bounds, jobs and positions. The default integer indices are 1–10, excluding out-of-range and reserved registers. In each `guidanceInventory` entry, explicitly list any approved `outputs`, reviewed `moves` (name, op, point, v, acc and cnt), and zero-argument `procedures` for direct SPF+ generation. Each motion point must appear in the profile. Native fragment jumps can use local labels.
+
+To enable model requests, choose `ollama` or `llamacpp` and set `SPF_GUIDANCE_URL` in the extension host environment to an HTTPS or loopback HTTP base URL. Ollama also needs `SPF_GUIDANCE_MODEL`. Direct source generation requires a llama.cpp server built with llguidance. Each request requires confirmation. The service may retain prompts, repair text and constraints. Keep sensitive material local.
 
 ### Formatting
 

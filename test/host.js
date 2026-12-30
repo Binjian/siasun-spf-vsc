@@ -89,7 +89,12 @@ exports.run = async function run() {
   await config.update('autoFormatOnOpen', false, target);
   const missing = spaced.replace('GOTO L10', 'GOTO L20');
   const second = (await openJob('second.TXT', missing)).document;
-  await expectDiagnostics(second, 'RC4');
+  const [labelIssue] = await expectDiagnostics(second, 'RC4');
+  assert.equal(config.get('guidanceProvider'), 'offline');
+  if (vscode.workspace.isTrusted) {
+    const fixes = await execute('vscode.executeCodeActionProvider', second.uri, labelIssue.range, 'quickfix');
+    assert.ok(fixes.some(f => f.command?.command === 'siasunSpf.repairBlock'));
+  }
   assert.equal(text(second), missing);
   assert.equal(second.isDirty, false);
   await execute('siasunSpf.selectDialect', 'rc5');

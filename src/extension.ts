@@ -10,6 +10,7 @@ import { ConversionHistory } from './history';
 import { registerSidebar } from './sidebar';
 import { plusId } from './plus';
 import { registerChecks } from './checks';
+import { registerGuidance } from './guidance';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -358,6 +359,9 @@ export async function activate(context: vscode.ExtensionContext) {
     };
   }
   const checks = registerChecks(context, dialect, openProgram);
+  registerGuidance(vscode, context, dialect, (doc, target, candidate) => lsp.sendRequest('siasunSpf/guidanceInfo', {
+    uri: doc.uri.toString(), version: doc.version, dialect: target, candidate,
+  }));
   registerBlockCompletion(vscode, context, dialect);
   registerAssistant(vscode, context, activeSource, openProgram);
   registerSidebar(vscode, context, activeSource, openProgram);
