@@ -2,8 +2,8 @@
   "name": "siasun-spf",
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
-  "description": "Edit RC4, RC5 and SPF+ programs with offline diagnostics, job and taught-point navigation, native formatting, and optional local compilation and AI assistance.",
-  "version": "0.9.0",
+  "description": "Edit RC4, RC5 and SPF+ programs with offline diagnostics, job navigation, formatting, local compilation and optional Jupyter notebook execution.",
+  "version": "0.10.0",
   "publisher": "robot-tools",
   "repository": {
     "type": "git",
@@ -490,7 +490,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Python with tree-sitter-siasun for profile checks and SPF+ compilation. Host inspection and execution also require siasun-spf-compiler. Block proposals require siasun-spf-guidance. Defaults to python on Windows and python3 elsewhere."
+          "description": "Python with tree-sitter-siasun for profile checks and SPF+ compilation. HOST and SDK tools require siasun-spf-compiler. Notebook execution requires siasun-spf-jupyter 0.4.0 or later. Block proposals require siasun-spf-guidance. Defaults to python on Windows and python3 elsewhere."
         },
         "siasunSpf.guidanceProvider": {
           "type": "string",

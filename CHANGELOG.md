@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Edit SPF notebook cells with RC4 and RC5 diagnostics, magic completion, notebook-local jobs, SPF+ signatures and embedded HOST highlighting.
+- Run local Jupyter kernels with siasun-spf-jupyter 0.4.0. Inspect registers, step through recorded traces, send selections and convert source to and from notebook cells.
+- Review SDK linkage and HOST permissions for each session. Preview offline guidance and copy drafts to new cells for review.
+
 ## 0.9.0
 
 - Complete and check bounded UTF-8 strings, named enum values, byte buffers and writable register arrays for C, C++ and Rust calls in RC4 and RC5 SPF+.

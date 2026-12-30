@@ -6,6 +6,12 @@
 
 AI 功能默认关闭。连接兼容的 `llm-backend` 服务后，可以查询指令用法、生成程序草稿或分析现有源码。
 
+## 在 Jupyter 中运行 SPF
+
+安装 `siasun-spf-jupyter` 0.4.0 后，将 `siasunSpf.pythonPath` 指向该环境的 Python。打开 `.ipynb` 文件，或从源文件运行 **Create Notebook from SPF or SPF+ Source**。选择 **SIASUN SPF RC4 (local)** 或 **SIASUN SPF RC5 (local)**，在受信任的工作区中运行单元格。编辑和检查语法无需启动内核。
+
+使用 **Show Live Notebook Registers** 查看寄存器，用 **Next Recorded SPF Step** 浏览已执行的指令。运行内嵌代码或本机库前，请通过 **Review Notebook SDK and HOST Permissions** 审核本次会话的权限。代码以当前用户权限运行。重启会清除授权和寄存器。详见[配置和用法](docs/jupyter-integration.md)。
+
 ## 编写第一个程序
 
 1. 在 VS Code 1.96 或更高版本中安装 **SPF Assistant for SIASUN**，也可以在终端运行 `code --install-extension robot-tools.siasun-spf`。要离线安装，请从 [GitHub Releases](https://github.com/Binjian/siasun-spf-vsc/releases) 下载 VSIX 文件，再选择 **扩展 → … → 从 VSIX 安装…**。
@@ -223,6 +229,12 @@ VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器
 Write SIASUN Script Language programs in desktop VS Code. The extension starts a bundled language server with separate RC4 and RC5 parsers. Linting, completions, hover help, label navigation and formatting work offline, including in Restricted Mode. You can also connect a compatible llm-backend for questions, program drafts and source analysis.
 
 The extension treats `.txt` and `.TXT` files as SPF source, just like `.spf` and `.SPF`. For ordinary text files, click the language mode in the status bar and select **Plain Text**.
+
+### Run an SPF notebook
+
+Install `siasun-spf-jupyter` 0.4.0 and set `siasunSpf.pythonPath` to its Python executable. Open an `.ipynb` file or use **Create Notebook from SPF or SPF+ Source**. Choose **SIASUN SPF RC4 (local)** or **SIASUN SPF RC5 (local)**. Run a cell in a trusted workspace. Editing and diagnostics work without starting Python.
+
+Use **Show Live Notebook Registers** and **Next Recorded SPF Step** to inspect the results. **Review Notebook SDK and HOST Permissions** grants access for the current session. Approved code runs with your account privileges. Restart clears permissions and registers. See the [notebook setup and walkthrough](docs/jupyter-integration.md).
 
 ### First program
 
