@@ -62,12 +62,14 @@
     },
     { "name": "comment.line.siasun-spf-plus", "match": "(?://|;).*$" },
     { "name": "string.quoted.double.siasun-spf-plus", "begin": "\"", "end": "\"" },
-    { "name": "storage.type.siasun-spf-plus", "match": "\\b(?:ALIAS|CONST|PROC|HOST|ENDHOST)\\b" },
+    { "name": "storage.type.siasun-spf-plus", "match": "\\b(?:ALIAS|CONST|PROC|HOST|ENDHOST|IMPORT|LIBRARY)\\b" },
+    { "name": "variable.other.local.siasun-spf-plus", "match": "\\$[A-Za-z_]\\w*" },
+    { "name": "entity.name.function.siasun-spf-plus", "match": "\\b[A-Za-z_]\\w*\\s*\\.\\s*[A-Za-z_]\\w*(?=\\s*\\()" },
     { "name": "keyword.control.siasun-spf-plus", "match": "\\b(?:CALL|ENDPROC|RETURN|REPEAT|ENDREPEAT|IF|ELSEIF|ELSE|ENDIF|WHILE|ENDWHILE|FOR|TO|STEP|ENDFOR|BREAK|CONTINUE|LABEL|GOTO)\\b" },
     { "name": "support.function.siasun-spf-plus", "match": "\\b(?:MOVJ|MOVL|OUT|WAIT|DELAY)\\b" },
     { "name": "constant.language.siasun-spf-plus", "match": "\\b(?:ON|OFF|TRUE|FALSE)\\b" },
     { "name": "keyword.operator.siasun-spf-plus", "match": "\\b(?:AND|OR|NOT)\\b|!=|==|<=|>=|[+*-]=|[=<>+*:-]" },
     { "name": "variable.other.register.siasun-spf-plus", "match": "\\b(?:(?:PR?|I|R|B|DI|DO)\\[\\d+\\]|(?:PR?|I|R|B|IN#|OT#|OUT#)\\d+\\b)" },
-    { "name": "constant.numeric.siasun-spf-plus", "match": "\\b\\d+\\b" }
+    { "name": "constant.numeric.siasun-spf-plus", "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b" }
   ]
 }
