@@ -11,10 +11,10 @@ download, extract it and install the binary for your account. Skip the
 checksum command if you only have the archive.
 
 ```sh
-sha256sum -c siasun-spf-lsp-0.4.1-linux-x64.tar.gz.sha256
-mkdir siasun-spf-lsp-0.4.1
-tar -xzf siasun-spf-lsp-0.4.1-linux-x64.tar.gz -C siasun-spf-lsp-0.4.1
-cd siasun-spf-lsp-0.4.1
+sha256sum -c siasun-spf-lsp-0.5.0-linux-x64.tar.gz.sha256
+mkdir siasun-spf-lsp-0.5.0
+tar -xzf siasun-spf-lsp-0.5.0-linux-x64.tar.gz -C siasun-spf-lsp-0.5.0
+cd siasun-spf-lsp-0.5.0
 install -Dm755 ./siasun-spf-lsp "$HOME/.local/bin/siasun-spf-lsp"
 "$HOME/.local/bin/siasun-spf-lsp" --version
 ```
@@ -77,6 +77,8 @@ END
 | Run `M-x eglot-format-buffer` | The assignment becomes `I[1] = I[1] + 1`. |
 | Select complete lines and run `M-x eglot-format` | Only the selection is formatted. |
 | Put the cursor inside `"count"` on the `GOTO` line and press `M-.` | Jump to the label. Use `M-,` to return. |
+| Press `M-?` on the label | Find references in this program. |
+| Run `M-x eglot-rename` on the label and enter `loop` | The definition and each jump change together. Undo before continuing. |
 | Change just the jump target to `"missing"` and run `M-x flymake-show-buffer-diagnostics` | A warning reports a missing label. Undo the edit. |
 | Type `MOV` at the start of a new line and press `C-M-i` | Completion offers instructions including `MOVJ` and `MOVL`. |
 | Pause over an instruction such as `GOTO` | ElDoc shows instruction help. |

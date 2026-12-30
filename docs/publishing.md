@@ -153,7 +153,7 @@ Check the archive itself before uploading.
 | Identity | `extension/package.json` has the intended publisher, name, version and license. |
 | Listing | `extension/readme.md`, `extension/changelog.md` and `extension/media/icon.png` are present. |
 | Offline editing | Under `extension/`, find `out/extension.js`, `syntaxes/spf.tmLanguage.json`, `language-configuration.json`, `parsers/rc4.wasm` and `parsers/rc5.wasm`. |
-| Language server | Check for `out/server.js`, `out/service.js`, `out/formatter.js`, `out/inference.js`, `out/rewrite.js` and the client and server runtime dependencies in `node_modules/`. |
+| Language server | Check for `out/server.js`, `out/service.js`, `out/formatter.js`, `out/inference.js`, `out/rewrite.js`, `out/intellisense.js`, `out/labels.js`, `out/sections.js` and the client and server runtime dependencies in `node_modules/`. |
 | AI assistant | Check for `out/assistant.js`, `out/backend.js`, `out/sidebar.js`, `out/transport.js`, `out/workspaces.js` and the four `media/sidebar.*` files. Verify that `siasunSpf.backendUrl` defaults to an empty string. |
 | Parser runtime | `extension/node_modules/web-tree-sitter/` contains `tree-sitter.cjs`, `tree-sitter.wasm` and `package.json`. |
 | Licenses | Under `extension/`, find `LICENSE.txt`, `parsers/LICENSE` and `node_modules/web-tree-sitter/LICENSE`. |
@@ -232,7 +232,7 @@ for January 27, 2027. The browser and Entra routes above avoid that dependency.
 3. Confirm that the examples automatically show **SPF RC5** and **SPF RC4**
    respectively and both parse cleanly. Try **Ctrl+Space** for completions
    and hover over an instruction. On a copy, switch dialects in the status
-   bar and verify that one **Undo** restores the original instructions.
+   bar and verify that one **Undo** restores the original instructions and dialect.
 4. Record the listing URL, version and source commit. Keep the tested VSIX
    with your release artifacts. Git ignores `*.vsix` in this project.
 

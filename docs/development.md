@@ -13,7 +13,7 @@ npm test
 npm run package
 ```
 
-The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.4.1.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
+The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.5.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
 To develop interactively, open this folder as a workspace and press **F5**. Open both counters in [examples](../examples) and check that the status bar detects each dialect. Use a copy to test switching dialects and undoing the rewrite. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
@@ -24,10 +24,12 @@ npm run test:host
 npm run test:vsix
 ```
 
-The first command tests the source build. The second installs the previously built VSIX in a temporary directory and runs the same tests against its contents. To keep the extension in your regular editor, install the package separately.
+The first command tests the source build. The second installs the previously built VSIX in a temporary directory and runs the same tests against its contents. On Windows, set `CODE_EXECUTABLE` to the full path to `Code.exe` and `CODE_CLI` to the full path to `resources\app\out\cli.js` referenced by that installation's `bin\code.cmd`. The test runner can then launch both processes without a command shell.
+
+To keep the extension in your regular editor, install the package separately.
 
 ```sh
-code --install-extension ./siasun-spf-0.4.1.vsix
+code --install-extension ./siasun-spf-0.5.0.vsix
 ```
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
@@ -70,8 +72,8 @@ npm test
 npm run package:lsp
 cd dist
 ./siasun-spf-lsp --version
-sha256sum -c siasun-spf-lsp-0.4.1-linux-x64.tar.gz.sha256
-tar -tzf siasun-spf-lsp-0.4.1-linux-x64.tar.gz
+sha256sum -c siasun-spf-lsp-0.5.0-linux-x64.tar.gz.sha256
+tar -tzf siasun-spf-lsp-0.5.0-linux-x64.tar.gz
 ```
 
 `npm run build:lsp` embeds the compiled server, runtime dependencies, WASM

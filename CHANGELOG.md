@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Get operand suggestions and signature help as you type. Complete points, registers, ports, frames, jump targets and job names. VS Code finds `CALL` candidates in the current workspace folder. Standalone clients use open SPF documents.
+- Use **Find All References** and **Rename Symbol** on RC4 and RC5 labels. Rename checks for conflicts and validates the edited program before returning changes.
+- Press Enter after a block header to insert the matching terminator in VS Code. Set `siasunSpf.autoCloseBlocks` to `false` to disable this behavior.
+- Use **Preview Dialect Conversion** to inspect a read-only diff. Apply the reviewed change in one undoable edit or close the comparison to cancel. A stale preview cannot overwrite newer source.
+
 ## 0.4.1
 
 - Undo and Redo now restore the file's dialect along with its text. Switching back while the converted file is still open and unchanged also restores original label names and formatting.

@@ -13,10 +13,10 @@ checksum command if you only have the archive. If you already extracted
 the archive, start with the `install` command in the extracted directory.
 
 ```sh
-sha256sum -c siasun-spf-lsp-0.4.1-linux-x64.tar.gz.sha256
-mkdir siasun-spf-lsp-0.4.1
-tar -xzf siasun-spf-lsp-0.4.1-linux-x64.tar.gz -C siasun-spf-lsp-0.4.1
-cd siasun-spf-lsp-0.4.1
+sha256sum -c siasun-spf-lsp-0.5.0-linux-x64.tar.gz.sha256
+mkdir siasun-spf-lsp-0.5.0
+tar -xzf siasun-spf-lsp-0.5.0-linux-x64.tar.gz -C siasun-spf-lsp-0.5.0
+cd siasun-spf-lsp-0.5.0
 install -Dm755 ./siasun-spf-lsp "$HOME/.local/bin/siasun-spf-lsp"
 "$HOME/.local/bin/siasun-spf-lsp" --version
 nvim --version
@@ -87,6 +87,9 @@ suppress warnings and errors while retaining the other language features.
 | Read instruction help | Press `K` on a keyword. |
 | Go to a label | Press `gd` on the jump target. Use `Ctrl-O` to return. |
 | List labels | Run `:lua vim.lsp.buf.document_symbol()`. |
+| Find references to a label | Run `:lua vim.lsp.buf.references()`. |
+| Rename a label and its jumps | Run `:lua vim.lsp.buf.rename()`. Enter RC5 names without quotes. |
+| Show the current parameter | Run `:lua vim.lsp.buf.signature_help()` after an instruction and space. |
 | Check the current line | Run `:lua vim.diagnostic.open_float()`. |
 | Format the file | Press `\f` in Normal mode. |
 | Format selected lines | Select whole lines with `V`, press `\f`, then press `Esc`. |

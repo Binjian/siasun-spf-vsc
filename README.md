@@ -28,6 +28,23 @@ END
 
 试着只把 `GOTO "count"` 改成 `GOTO "other"`，保留原来的 `LABEL "count"`。“问题”面板会提示找不到对应的标签。
 
+## 补全指令和重命名标签
+
+撤销上面的修改，然后将光标放在 `"count"` 上。按 **Shift+F12** 查看当前程序中的引用，按 **F2** 输入新名称，例如 `loop`，无需输入引号。扩展会同步更新定义和跳转目标，并保留注释和其他字符串。RC4 的 `L10` 可改为 `20` 或 `L20`。如果标签有冲突，或程序存在语法错误，请先解决问题。
+
+输入指令和空格后，按 **Ctrl+Space** 可查看当前位置的操作数建议。按 **Ctrl+Shift+Space** 可查看参数提示。
+
+| 输入 | 补全内容 |
+| --- | --- |
+| `MOVJ` | 当前程序中使用的点位和位置寄存器，以及后续的速度、加速度和停止方式 |
+| `GOTO` | 当前程序的标签，包括后面定义的标签 |
+| `CALL` | 工作区当前文件夹中匹配的文件名，RC4 省略扩展名 |
+| `OUT`、`SETFRAME` | 当前版本支持的输出端口或坐标系 |
+
+补全 `CALL` 时，VS Code 最多查找 500 个匹配的 `.spf` 和 `.txt` 文件路径，不读取文件内容。请确认控制器上存在对应的程序。独立语言服务器仅使用其他已打开的 SPF 文档名。
+
+在完整的 RC4 `IF THEN` 或 RC5 `IF`、`WHILE`、`FOR`、`SWITCH` 块头后按回车，扩展会补上缺少的结束指令，并将光标放在缩进后的空行中。将 `siasunSpf.autoCloseBlocks` 设为 `false` 可关闭此功能。
+
 ## 识别和切换控制器版本
 
 在 VS Code 中以 **SIASUN SPF** 模式打开 `.spf` 或 `.txt` 文件时，扩展根据指令推断版本。识别结果仅对当前文件生效，关闭文件后失效。选择 **Use configured default** 可让当前文件跟随 `siasunSpf.dialect`。更改该设置不会批量改写已打开的文件。使用独立语言服务器时，仍由客户端指定版本。
@@ -36,6 +53,8 @@ END
 
 - `siasunSpf.autoFormatOnOpen` 在打开文件时按识别出的版本格式化一次。关闭此项后仍会识别版本。
 - `siasunSpf.autoRewriteOnDialectChange` 在手动切换当前文件的 RC4 和 RC5 版本时转换指令。只想临时切换语法检查和补全时，请选择 **Use RC4 without rewriting** 或 **Use RC5 without rewriting**。
+
+若想先复核改动，可点击状态栏选择预览，或运行 **SIASUN SPF: Preview Dialect Conversion**。在只读对比视图中点击右上角的对勾 **Apply Dialect Conversion** 即可应用。关闭对比视图可取消操作。如果原文或版本已变更，请重新预览。关闭自动转换后仍可手动预览和应用。
 
 每次自动编辑都可以一次撤销。扩展不会主动保存文件，VS Code 的自动保存设置仍然生效。转换支持常见的赋值、算术、数字 I/O、条件跳转和基本运动指令。转为 RC4 时，扩展会为带引号的标签分配数字编号，并同步更新跳转目标。下表中 `MOVJ` 和 `MOVL` 的 `CNT=0` 对应 `FINE`。
 
@@ -189,6 +208,23 @@ END
 
 Change `GOTO "count"` to `GOTO "other"` and leave `LABEL "count"` unchanged. The Problems panel will warn you that the target has no matching label.
 
+### Completing instructions and renaming labels
+
+Undo the last change and place the cursor on `"count"`. Press **Shift+F12** to find references in the current program. Press **F2** and enter `loop` without quotes. The definition and jump change together. Comments and unrelated strings stay intact. For RC4, rename `L10` by entering `20` or `L20`. Resolve syntax errors or conflicting labels before renaming.
+
+Type an instruction followed by a space. Press **Ctrl+Space** for suggestions at the cursor or **Ctrl+Shift+Space** to see which parameter comes next.
+
+| Instruction | Suggestions |
+| --- | --- |
+| `MOVJ` | Points and position registers used in this file, followed by speed, acceleration and stop options |
+| `GOTO` | Labels in this program, including later definitions |
+| `CALL` | Matching file names from this workspace folder, without the extension for RC4 |
+| `OUT`, `SETFRAME` | Output ports or frame types supported by the current dialect |
+
+For `CALL`, VS Code looks at up to 500 matching `.spf` and `.txt` paths without reading their contents. Confirm that the job exists on your controller. Standalone language server clients get names from other open SPF documents.
+
+Press Enter after a complete RC4 `IF THEN` or RC5 `IF`, `WHILE`, `FOR` or `SWITCH` header to insert the missing terminator and place the cursor inside the block. Set `siasunSpf.autoCloseBlocks` to `false` to disable this feature.
+
 ### Detecting and switching dialects
 
 When you open a `.spf` or `.txt` file in **SIASUN SPF** mode, the VS Code extension detects the dialect from its instructions and keeps it until you close the file. Choose **Use configured default** to follow `siasunSpf.dialect` instead. Changing that setting leaves the text of open files unchanged. Standalone language server clients still supply the dialect.
@@ -197,6 +233,8 @@ Both settings below default to `true`. Set either to `false` in user or workspac
 
 - `siasunSpf.autoFormatOnOpen` formats the file once on open. Detection still runs when this setting is off.
 - `siasunSpf.autoRewriteOnDialectChange` converts instructions when you explicitly switch the file between RC4 and RC5. Choose **Use RC4 without rewriting** or **Use RC5 without rewriting** to change language features just this once.
+
+To review changes first, choose the preview option in the status bar or run **SIASUN SPF: Preview Dialect Conversion**. In the read-only diff, click the **Apply Dialect Conversion** check mark to apply the changes or close the tab to cancel. If the source or dialect changes, open a fresh preview. You can preview and apply a conversion even when automatic rewriting is off.
 
 You can undo each automatic edit in one step. The extension does not save the file itself. VS Code's Auto Save settings still apply.
 
