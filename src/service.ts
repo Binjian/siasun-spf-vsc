@@ -10,7 +10,7 @@ import { operandCompletions, signatureHelp } from './intellisense';
 import { prepareRename, references, renameLabel } from './labels';
 import { guestKeywords, plusCatalog, plusId } from './plus';
 import type { LibraryCatalog } from './editorTools';
-import { libraryCompletions, librarySignature } from './libraryLanguage';
+import { libraryCompletions, librarySignature, plusPrefix } from './libraryLanguage';
 import { canRenamePoint, pointSlot, related, renamePoint, siteAt } from './symbols';
 
 type Analyzer = Awaited<ReturnType<typeof createAnalyzer>>;
@@ -68,14 +68,18 @@ export class SpfDocument {
 
   needsJobs(position: Position) {
     const prefix = this.doc.getText(Range.create(position.line, 0, position.line, position.character));
+    if (this.plus) {
+      const context = plusPrefix(prefix);
+      if (!context || context.quoted !== undefined) return false;
+    }
     return /(?:^|:)\s*CALL\s+[\w.]*$/i.test(prefix) && !this.ignored(this.doc.offsetAt(position) - 1);
   }
 
   signatureHelp(position: Position) {
     if (this.plus) {
       if (this.ignored(this.doc.offsetAt(position))) return null;
-      const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
-      if (/\/\/|;/.test(prefix)) return null;
+      const prefix = plusPrefix(this.doc.getText(Range.create(Position.create(position.line, 0), position)))?.code;
+      if (!prefix) return null;
       const api = librarySignature(prefix, this.analysis, this.libraries);
       if (api) return api;
       const match = /^(\w+)\s*\((.*)$/.exec(hostExpression(prefix) ?? '');
@@ -109,7 +113,9 @@ export class SpfDocument {
           ...guestKeywords[guest.language].map(label => ({ label, kind: CompletionItemKind.Keyword })),
         ];
       }
-      if (this.ignored(offset) || /\/\/|;/.test(prefix)) return [];
+      const context = plusPrefix(prefix);
+      if (this.ignored(offset) || !context) return [];
+      if (context.quoted !== undefined && !this.libraries) return [];
       const call = /\bCALL\s+[\w.]*$/.test(prefix);
       const skip = /^\s*HOST\s+[\w+]*$/.test(prefix) ? 'HOST ' : '';
       const entries: CompletionItem[] = skip || /^\s*\w*$/.test(prefix) ? plusCatalog
@@ -122,8 +128,10 @@ export class SpfDocument {
       if (skip) return entries;
       if (this.libraries) {
         const suffix = this.doc.getText(Range.create(position, Position.create(position.line + 1, 0)));
-        const library = libraryCompletions(prefix, suffix, offset, this.analysis, this.libraries, snippets);
-        if (library && (prefix.includes('.') || /^\s*IMPORT\s+/.test(prefix))) return library;
+        const library = libraryCompletions(context.code, suffix, offset, this.analysis, this.libraries, snippets,
+          this.dialect, context.quoted);
+        if (library && (context.code.includes('.') || /^\s*IMPORT\s+/.test(prefix))) return library;
+        if (context.quoted !== undefined) return [];
         if (library) entries.push(...library);
       }
       const expression = hostExpression(prefix);
@@ -182,6 +190,7 @@ export class SpfDocument {
     }
     if (this.ignored(offset)) return null;
     const line = this.doc.getText(Range.create(position.line, 0, position.line + 1, 0));
+    if (this.plus && plusPrefix(line.slice(0, position.character))?.quoted !== undefined) return null;
     for (const match of line.matchAll(/[A-Za-z_][\w#]*/g)) {
       const start = match.index!;
       const end = start + match[0].length;

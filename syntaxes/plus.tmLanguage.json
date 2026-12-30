@@ -61,7 +61,15 @@
       "patterns": [{ "include": "source.c" }]
     },
     { "name": "comment.line.siasun-spf-plus", "match": "(?://|;).*$" },
-    { "name": "string.quoted.double.siasun-spf-plus", "begin": "\"", "end": "\"" },
+    {
+      "name": "string.quoted.double.siasun-spf-plus",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        { "name": "constant.character.escape.siasun-spf-plus", "match": "\\\\(?:[\"\\\\/bfnrt]|u[0-9A-Fa-f]{4})" },
+        { "name": "invalid.illegal.escape.siasun-spf-plus", "match": "\\\\." }
+      ]
+    },
     { "name": "storage.type.siasun-spf-plus", "match": "\\b(?:ALIAS|CONST|PROC|HOST|ENDHOST|IMPORT|LIBRARY)\\b" },
     { "name": "variable.other.local.siasun-spf-plus", "match": "\\$[A-Za-z_]\\w*" },
     { "name": "entity.name.function.siasun-spf-plus", "match": "\\b[A-Za-z_]\\w*\\s*\\.\\s*[A-Za-z_]\\w*(?=\\s*\\()" },

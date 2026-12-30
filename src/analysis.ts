@@ -27,6 +27,7 @@ export interface Analysis {
   sites?: Site[];
   hosts?: HostBlock[];
   libraryValues?: LibraryValues;
+  libraryAliases?: Map<string, string>;
   jobIssues?: Issue[];
   indirect?: Set<string>;
 }

@@ -153,6 +153,17 @@ test('TextMate embeds each guest and restores SPF+ at an unindented ENDHOST, eve
   });
   t.after(() => registry.dispose());
   const grammar = await registry.loadGrammar(raw.scopeName);
+  const line = 'I1 = a.choose("x\\"//;\\u8f74", "Run") ; done';
+  const tokens = grammar.tokenizeLine(line).tokens;
+  for (const [text, pattern] of [
+    ['\\"', /^constant\.character\.escape/], ['//;', /^string\.quoted/],
+    ['\\u8f74', /^constant\.character\.escape/], ['Run', /^string\.quoted/], ['done', /^comment/],
+  ]) {
+    const pos = line.indexOf(text);
+    assert.match(tokens.find(token => token.startIndex <= pos && pos < token.endIndex).scopes.at(-1), pattern);
+  }
+  const draft = grammar.tokenizeLine('I1 = a.choose("open');
+  assert.match(grammar.tokenizeLine('I1 = 2', draft.ruleStack).tokens[0].scopes.at(-1), /^variable.other.register/);
   for (const [tag, language] of guests) {
     let stack;
     function scopes(line, word) {
