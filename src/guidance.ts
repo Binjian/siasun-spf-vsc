@@ -1,7 +1,7 @@
 import type * as VSCode from 'vscode';
 import type { Dialect } from './catalog';
 import { registerDiff } from './diff';
-import { leanSummary, runEditorTool, runGuidanceTool } from './editorTools';
+import { LibraryCatalog, leanSummary, runEditorTool, runGuidanceTool, runLibraryTool } from './editorTools';
 import { plusId } from './plus';
 import { instructions, maxLength } from './sections';
 import { endpoint } from './transport';
@@ -36,6 +36,7 @@ function options(workspace: typeof VSCode.workspace, doc: Document, dialect: Dia
   const { frames, ...controller } = profile; // Frame inventory is for the local checker only.
   return {
     python: settings.get('pythonPath', ''),
+    libraryInventory: { real_registers: inventory.realRegisters, library_locals: inventory.libraryLocals },
     destination: provider === 'offline' ? 'offline Python tools' : provider + ' at ' + endpoint(url!) +
       (provider === 'ollama' ? ' (' + model + ')' : ''),
     profile,
@@ -77,6 +78,21 @@ export function blockTarget(doc: Document, selection: VSCode.Range, fixing: bool
   return { start, end, source, fragment, where, comment, indent, insert };
 }
 
+// Plans include their own imports. Preserve declarations outside an edited
+// block and leave the full merged document to the local checker.
+function reuseImports(before: string, target: { start: number; end: number }, proposal: string) {
+  const existing = new Set<string>();
+  const named = /^[ \t]*IMPORT[ \t]+LIBRARY[ \t]+([A-Za-z_]\w*)[ \t]*(?:(?:;|\/\/).*)?$/;
+  let guest = false;
+  for (const line of (before.slice(0, target.start) + '\n' + before.slice(target.end)).split(/\r?\n/)) {
+    if (/^ENDHOST\b/.test(line)) guest = false;
+    else if (/^\s*HOST\b/.test(line)) guest = true;
+    const name = !guest && named.exec(line);
+    if (name) existing.add(name[1]);
+  }
+  return proposal.split(/\r?\n/).filter(line => !existing.has(named.exec(line)?.[1] ?? '')).join('\n');
+}
+
 export function registerGuidance(
   vscode: typeof VSCode,
   context: VSCode.ExtensionContext,
@@ -84,6 +100,8 @@ export function registerGuidance(
   inspect: Inspect,
   request = runGuidanceTool,
   check = runEditorTool,
+  current: (doc: Document) => LibraryCatalog | undefined = () => undefined,
+  checkLibrary = runLibraryTool,
 ) {
   const { window, workspace, commands } = vscode;
   const previews = registerDiff<Preview>(vscode, context, 'siasun-spf-guidance');
@@ -104,9 +122,10 @@ export function registerGuidance(
     if (selected !== 'rc4' && selected !== 'rc5') return;
     const config = options(workspace, doc, selected);
     const { python, constraints, destination } = config;
+    const reviewed = plus ? current(doc) : undefined;
     const valid = () => {
       if (!workspace.isTrusted || doc.isClosed || doc.version !== version || doc.languageId !== languageId ||
-          (!plus && dialect(doc) !== selected)) return false;
+          (!plus && dialect(doc) !== selected) || (plus && current(doc) !== reviewed)) return false;
       try { return JSON.stringify(options(workspace, doc, selected)) === JSON.stringify(config); }
       catch { return false; }
     };
@@ -118,14 +137,30 @@ export function registerGuidance(
     if ((!fixing && !prompt?.trim()) || !valid()) return;
     const info = plus ? { labels: [] } : await inspect(doc, selected);
     if (!info || !valid()) throw new Error(stale);
+    let libraries: LibraryCatalog | undefined;
+    if (reviewed) {
+      const names = await window.showQuickPick(Object.keys(reviewed), {
+        title: 'Include reviewed SDK signatures in this request',
+        placeHolder: 'Select libraries for generation, or leave empty to omit all signatures.',
+        canPickMany: true,
+      });
+      if (!names || !valid()) return;
+      if (names.length) {
+        if (constraints.lean) throw new Error('Lean cannot verify SDK calls. Use a separate SPF+ library preview.');
+        libraries = Object.fromEntries(names.map(name => [name, reviewed[name]]));
+      }
+    }
     const payload = {
       ...constraints, labels: [...new Set(info.labels)], action: fixing ? 'repair' : 'generate',
       language: plus ? 'plus' : 'native', fragment: !plus && target.fragment,
+      ...(libraries && { libraries, ...config.libraryInventory }),
       prompt, source: fixing ? target.source : undefined,
     };
     const confirm = 'Generate Preview';
     const detail = [
       'Python checks the entire edited document locally. No edit is applied until you accept the diff.',
+      libraries && 'Selected SDK signatures will be included in the request. Guidance cannot run library code.\n' +
+        JSON.stringify({ libraries, ...config.libraryInventory }),
       constraints.lean && 'Lean and the VM must agree on final integer registers for the proposed block alone, starting with no initial values.',
       constraints.attempts === 2 && [
         'Allow up to two model requests.',
@@ -154,7 +189,9 @@ export function registerGuidance(
             throw new Error('The proposal requires additional jobs. Generate in an SPF+ editor to keep all procedures.');
           }
           const eol = doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
-          const replacement = result.source.trimEnd().split(/\r?\n/).map(line => target.indent + line).join(eol)
+          const proposed = libraries ? reuseImports(doc.getText(), target, result.source) : result.source;
+          if (!proposed.trim()) throw new Error('The proposal contains only existing library imports.');
+          const replacement = proposed.trimEnd().split(/\r?\n/).map(line => target.indent + line).join(eol)
             + (target.insert ? eol : '');
           if (replacement === target.source) return void window.showInformationMessage(evidence + 'No SPF changes needed.');
           const before = doc.getText();
@@ -167,8 +204,10 @@ export function registerGuidance(
             if (checked.issue) throw new Error('Cannot insert the proposed block. ' + checked.issue);
           }
           if (controller.signal.aborted || !valid()) return;
-          const report = await check(python, { mode: plus ? 'compile' : 'check', profile: config.profile,
-            dialect: selected, scratch: constraints.scratch, source: candidate });
+          const input = { profile: config.profile, dialect: selected as Dialect, scratch: constraints.scratch, source: candidate };
+          const report = reviewed
+            ? await checkLibrary(python, { ...input, mode: 'check-libraries', libraries: reviewed }, controller.signal)
+            : await check(python, { ...input, mode: plus ? 'compile' : 'check' });
           if (!valid() || controller.signal.aborted) return;
           if ('error' in report) throw new Error(report.error);
           if ('diagnostics' in report && report.diagnostics.length) {

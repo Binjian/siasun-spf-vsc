@@ -12,6 +12,7 @@ import { plusId } from './plus';
 import { registerChecks } from './checks';
 import { registerGuidance } from './guidance';
 import { registerHostCommands } from './hostCommands';
+import { registerLibraryCommands } from './libraryCommands';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -156,7 +157,8 @@ export async function activate(context: vscode.ExtensionContext) {
           const profiles = config.get<Record<string, { aliases?: object }>>('profiles', {});
           const profileNames = doc?.languageId === plusId
             ? Object.values(profiles).flatMap(p => Object.keys(p?.aliases ?? {})) : [];
-          return { dialect: dialect(doc), diagnostics: config.get('diagnostics', true), profileNames };
+          return { dialect: dialect(doc), diagnostics: config.get('diagnostics', true), profileNames,
+            libraryCatalog: doc && libraries.current(doc) };
         })),
       },
     },
@@ -361,9 +363,12 @@ export async function activate(context: vscode.ExtensionContext) {
   }
   const checks = registerChecks(context, dialect, openProgram);
   registerHostCommands(vscode, context);
+  const libraries = registerLibraryCommands(vscode, context, () => {
+    if (lsp.isRunning()) return lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+  });
   registerGuidance(vscode, context, dialect, (doc, target, candidate) => lsp.sendRequest('siasunSpf/guidanceInfo', {
     uri: doc.uri.toString(), version: doc.version, dialect: target, candidate,
-  }));
+  }), undefined, undefined, libraries.current);
   registerBlockCompletion(vscode, context, dialect);
   registerAssistant(vscode, context, activeSource, openProgram);
   registerSidebar(vscode, context, activeSource, openProgram);

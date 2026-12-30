@@ -3,7 +3,7 @@
   "displayName": "SPF Assistant for SIASUN",
   "icon": "media/icon.png",
   "description": "Edit RC4, RC5 and SPF+ programs with offline diagnostics, job and taught-point navigation, native formatting, and optional local compilation and AI assistance.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "robot-tools",
   "repository": {
     "type": "git",
@@ -127,6 +127,30 @@
     ],
     "commands": [
       {
+        "command": "siasunSpf.inspectLibraries",
+        "title": "Inspect SPF+ Libraries",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.checkLibraries",
+        "title": "Check SPF+ Calls Against Inspected Libraries",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.runLibraries",
+        "title": "Run SPF+ Libraries Offline",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.clearLibraries",
+        "title": "Forget SPF+ Library Signatures",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
         "command": "siasunSpf.generateBlock",
         "title": "Generate Constrained Block",
         "category": "SIASUN SPF",
@@ -248,6 +272,22 @@
       ],
       "commandPalette": [
         {
+          "command": "siasunSpf.inspectLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
+          "command": "siasunSpf.checkLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
+          "command": "siasunSpf.runLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
+          "command": "siasunSpf.clearLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
           "command": "siasunSpf.inspectHosts",
           "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
         },
@@ -265,6 +305,26 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "siasunSpf.inspectLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
+          "group": "siasunSpf@8"
+        },
+        {
+          "command": "siasunSpf.checkLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
+          "group": "siasunSpf@9"
+        },
+        {
+          "command": "siasunSpf.runLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
+          "group": "siasunSpf@10"
+        },
+        {
+          "command": "siasunSpf.clearLibraries",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
+          "group": "siasunSpf@11"
+        },
         {
           "command": "siasunSpf.inspectHosts",
           "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
@@ -348,6 +408,10 @@
               "type": "object",
               "properties": {
                 "registers": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 65535 } },
+                "realRegisters": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                  "description": "R indices available to typed library proposals. Defaults to 1 through 10." },
+                "libraryLocals": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]{0,127}$" },
+                  "description": "Local names without the dollar sign for guided library calls." },
                 "procedures": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]{0,127}$" },
                   "description": "Allowed local SPF+ procedure names in direct-source proposals." },
                 "outputs": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 65535 } },

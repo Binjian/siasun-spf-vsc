@@ -40,7 +40,7 @@ function summary(report: HostReport) {
 }
 
 // The compiler reports one-based UTF-8 byte columns. VS Code uses UTF-16.
-function sourceRange(vscode: typeof VSCode, doc: VSCode.TextDocument, line?: number, column?: number) {
+export function sourceRange(vscode: typeof VSCode, doc: VSCode.TextDocument, line?: number, column?: number) {
   if (!line || !Number.isInteger(line) || line < 1 || line > doc.lineCount) return;
   const row = doc.lineAt(line - 1);
   if (!column || column <= 1) return row.range;

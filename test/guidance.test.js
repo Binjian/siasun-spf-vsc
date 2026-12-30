@@ -59,7 +59,7 @@ function client(source, line, plus = false) {
       activeTextEditor: editor, showTextDocument: () => editor,
       tabGroups: { activeTabGroup, close: () => { delete activeTabGroup.activeTab; } },
       showInputBox: options => options.value || 'Count 3 times by 2 in I[1]',
-      showQuickPick: () => state.dialect,
+      showQuickPick: (_, options) => options.canPickMany ? state.include : state.dialect,
       showErrorMessage: e => state.errors.push(e),
       showWarningMessage: (msg, options) => {
         if (options?.modal) {
@@ -79,7 +79,8 @@ function client(source, line, plus = false) {
       state.sent.push(payload);
       state.during?.(signal);
       return state.reply;
-    }, async (_, data) => { state.checked.push(data); return state.check ?? { diagnostics: [] }; });
+    }, async (_, data) => { state.checked.push(data); return state.check ?? { diagnostics: [] }; },
+    () => state.catalog, async (_, data) => { state.checked.push(data); return state.check ?? {}; });
   return Object.assign(state, { doc, editor, workspace: vscode.workspace });
 }
 
@@ -242,6 +243,51 @@ test('SPF+ validation compiles the merged source and checks settings again befor
   await app.run('applyGuidance');
   assert.equal(app.edits.length, 0);
   assert.match(app.warnings[0], /changed/);
+});
+
+test('library guidance shares only selected names after consent and checks the merged source locally', async () => {
+  const app = client('IMPORT LIBRARY geometry\n// sample', 1, true);
+  app.catalog = { geometry: { language: 'c', link: 'static', functions: {} },
+    secretSDK: { language: 'rust', link: 'dynamic', functions: {} } };
+  app.config.guidanceInventory = { rc5: { realRegisters: [3], libraryLocals: ['point'] } };
+  app.reply.source = 'IMPORT LIBRARY geometry\nR[3] = geometry.gain(1.0, TRUE)';
+  await app.run();
+  assert.equal(app.sent.length, 0);
+  app.include = ['geometry'];
+  app.answer = undefined;
+  await app.run();
+  assert.equal(app.sent.length, 0);
+  assert.match(app.dialogs[0].options.detail, /geometry/);
+  assert.doesNotMatch(app.dialogs[0].options.detail, /secretSDK/);
+  app.answer = 'Generate Preview';
+  await app.run();
+  assert.deepEqual(app.sent[0].libraries, { geometry: app.catalog.geometry });
+  assert.deepEqual(app.sent[0].real_registers, [3]);
+  assert.deepEqual(app.sent[0].library_locals, ['point']);
+  assert.equal(app.sent[0].allow, undefined);
+  assert.equal(app.checked[0].mode, 'check-libraries');
+  assert.equal(app.checked[0].source, app.reply.source);
+  assert.equal(app.checked[0].libraries, app.catalog);
+  app.catalog = undefined;
+  await app.run('applyGuidance');
+  assert.equal(app.edits.length, 0);
+  assert.match(app.warnings[0], /changed/);
+});
+
+test('declining SDK metadata still checks a draft locally and never silently drops Lean verification', async () => {
+  const app = client('// prompt', 0, true);
+  app.catalog = { core: { language: 'c', link: 'dynamic', functions: {} } };
+  app.include = [];
+  app.check = { error: 'Unknown library function.' };
+  await app.run();
+  assert.equal(app.sent[0].libraries, undefined);
+  assert.match(app.errors[0], /Unknown library/);
+  assert.equal(app.preview, undefined);
+  app.include = ['core'];
+  app.config.guidanceLean = true;
+  await app.run();
+  assert.equal(app.sent.length, 1);
+  assert.match(app.errors[1], /Lean/);
 });
 
 test('untrusted, declined, cancelled, out-of-bounds and invalid proposals do not become previews', async () => {

@@ -84,6 +84,7 @@ async function checkHostProviders(folder, config) {
       return new Map(items.map(item => [item.label.label ?? item.label, item]));
     };
     const snippets = await complete(new vscode.Position(lines.length, 0));
+    assert.match(snippets.get('IMPORT LIBRARY').insertText.value, /^IMPORT LIBRARY /);
     for (const label of ['HOST PYTHON', 'HOST RUST', 'HOST C', 'HOST CPP']) {
       assert.match(snippets.get(label).insertText.value, /-> INT[\s\S]+ENDHOST/);
     }
@@ -398,7 +399,8 @@ exports.run = async function run() {
   assert.equal((alias[0].range ?? alias[0].targetRange).start.line, 0);
   assert.equal(plus.getText(), authoring);
   const commands = await vscode.commands.getCommands();
-  for (const id of ['siasunSpf.compilePlus', 'siasunSpf.inspectHosts', 'siasunSpf.runHosts']) {
+  for (const id of ['siasunSpf.compilePlus', 'siasunSpf.inspectHosts', 'siasunSpf.runHosts',
+    'siasunSpf.inspectLibraries', 'siasunSpf.checkLibraries', 'siasunSpf.runLibraries', 'siasunSpf.clearLibraries']) {
     assert.ok(commands.includes(id), id);
   }
   const taught = await openJob('taught.spf', '#JOB\n#INST\nNOP\nMOVJ P[1] V=20 ACC=30 FINE\nEND\n#PARAM\nP1=0');
