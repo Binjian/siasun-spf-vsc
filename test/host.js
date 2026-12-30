@@ -270,5 +270,35 @@ exports.run = async function run() {
   assert.equal(config.get('backendUrl'), '');
   await execute('siasunSpf.openAssistant');
   assert.equal(text(created), 'NOP\nIF THEN I1=1\n\tADD I1 2\nENDIF\nEND');
+
+  // A preview remains explicit even if automatic rewriting is disabled.
+  await config.update('autoRewriteOnDialectChange', false, target);
+  await vscode.window.showTextDocument(modernJob);
+  const preview = async () => {
+    await execute('siasunSpf.previewDialectConversion');
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    assert.ok(tab.input instanceof vscode.TabInputTextDiff, tab.label);
+    assert.equal(tab.input.modified.scheme, 'siasun-spf-conversion');
+    assert.equal(text(await vscode.workspace.openTextDocument(tab.input.original)), rc5);
+    assert.equal(text(await vscode.workspace.openTextDocument(tab.input.modified)), numeric);
+    assert.equal(text(modernJob), rc5);
+    return tab;
+  };
+  await vscode.window.tabGroups.close(await preview());
+  await vscode.window.showTextDocument(modernJob);
+  await checkProviders(modernJob.uri, /P\[1\]/, '"ready"');
+  await preview();
+  await execute('siasunSpf.applyDialectConversion');
+  await expectText(modernJob, numeric);
+  await checkProviders(modernJob.uri, /VJ=/, 'L1');
+  await execute('undo');
+  await expectText(modernJob, rc5);
+  const stale = await preview();
+  const change = new vscode.WorkspaceEdit();
+  change.replace(modernJob.uri, modernJob.lineAt(1).range, 'PAUSE');
+  assert.ok(await vscode.workspace.applyEdit(change));
+  await execute('siasunSpf.applyDialectConversion');
+  assert.equal(text(modernJob), rc5.replace(rc5.split('\n')[1], 'PAUSE'));
+  await vscode.window.tabGroups.close(stale);
   fs.writeFileSync(path.join(root, 'passed'), '');
 };

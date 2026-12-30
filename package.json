@@ -126,6 +126,19 @@
         "enablement": "editorLangId == siasun-spf"
       },
       {
+        "command": "siasunSpf.previewDialectConversion",
+        "title": "Preview Dialect Conversion",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf"
+      },
+      {
+        "command": "siasunSpf.applyDialectConversion",
+        "title": "Apply Dialect Conversion",
+        "category": "SIASUN SPF",
+        "icon": "$(check)",
+        "enablement": "resourceScheme == siasun-spf-conversion"
+      },
+      {
         "command": "siasunSpf.ask",
         "title": "Ask About SPF",
         "category": "SIASUN SPF",
@@ -157,6 +170,19 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "siasunSpf.applyDialectConversion",
+          "when": "resourceScheme == siasun-spf-conversion",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "siasunSpf.applyDialectConversion",
+          "when": "resourceScheme == siasun-spf-conversion"
+        }
+      ],
       "editor/context": [
         {
           "command": "siasunSpf.ask",
@@ -172,6 +198,11 @@
           "command": "siasunSpf.selectDialect",
           "when": "editorLangId == siasun-spf",
           "group": "siasunSpf@2"
+        },
+        {
+          "command": "siasunSpf.previewDialectConversion",
+          "when": "editorLangId == siasun-spf",
+          "group": "siasunSpf@3"
         }
       ]
     },

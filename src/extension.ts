@@ -4,6 +4,7 @@ import { registerAssistant } from './assistant';
 import { registerBlockCompletion } from './blocks';
 import type { RewritePlan } from './analysis';
 import { catalog, Dialect } from './catalog';
+import { registerDiff } from './diff';
 import type { Edit, FormatOptions } from './formatter';
 import { ConversionHistory } from './history';
 import { registerSidebar } from './sidebar';
@@ -15,6 +16,17 @@ interface FileState {
   assumed?: boolean;
   opening?: Promise<void>;
   pendingFormat?: { version: number; edits: Edit[] };
+}
+interface Preview {
+  doc: Document;
+  version: number;
+  from: Dialect;
+  to: Dialect;
+  edit: Edit;
+}
+
+function convertedText(text: string, edit: Edit) {
+  return text.slice(0, edit.start) + edit.newText + text.slice(edit.end);
 }
 
 let client: LanguageClient | undefined;
@@ -54,6 +66,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const { commands, workspace, window } = vscode;
   const files = new WeakMap<Document, FileState>();
   const histories = new WeakMap<Document, ConversionHistory>();
+  const previews = registerDiff<Preview>(vscode, context, 'siasun-spf-conversion');
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = 'siasunSpf.selectDialect';
   status.name = 'SIASUN SPF dialect';
@@ -163,7 +176,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const before = {
       text: doc.getText(), dialect: dialect(doc), assumed: file?.assumed, useDefault: !file?.dialect,
     };
-    const expected = before.text.slice(0, edit.start) + edit.newText + before.text.slice(edit.end);
+    const expected = convertedText(before.text, edit);
     if (!await applyEdits(editor, [edit]) || doc.isClosed || doc.getText() !== expected) return false;
     const history = histories.get(doc) ?? new ConversionHistory();
     history.record(before, { text: expected, dialect: to, useDefault }, edit);
@@ -188,6 +201,25 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   }
 
+  async function applyPreview() {
+    const preview = previews.active();
+    if (!preview) return;
+    const { doc, version, from, to, edit } = preview.data;
+    const valid = () => !doc.isClosed && doc.version === version && doc.languageId === language && dialect(doc) === from;
+    const editor = valid() && await window.showTextDocument(doc, { preview: false });
+    if (!editor || !valid()) {
+      void window.showWarningMessage('The SPF source or dialect changed. Open a new conversion preview.');
+      return;
+    }
+    if (!await applyConversion(editor, edit, to, false)) {
+      void window.showWarningMessage('The editor could not apply the conversion. The dialect is unchanged.');
+      return;
+    }
+    files.set(doc, { dialect: to });
+    await refreshSettings();
+    await window.tabGroups.close(preview.tab, true);
+  }
+
   async function selectDialect(requested?: unknown) {
     const editor = current();
     if (!editor) return;
@@ -195,11 +227,12 @@ export async function activate(context: vscode.ExtensionContext) {
     await files.get(doc)?.opening;
     if (doc.isClosed || doc.languageId !== language) return;
     const from = dialect(doc);
-    const other = from === 'rc4' ? 'rc5' : 'rc4';
+    const other: Dialect = from === 'rc4' ? 'rc5' : 'rc4';
     const auto = settings(doc).get('autoRewriteOnDialectChange', true);
-    const choices: (vscode.QuickPickItem & { value: Dialect | 'default' | 'switchOnly' })[] = [
+    const choices: (vscode.QuickPickItem & { value: Dialect | 'default' | 'switchOnly' | 'preview' })[] = [
       { label: 'RC5', description: 'P[1], V, DO[1]', value: 'rc5' },
       { label: 'RC4', description: 'P1, VJ or VL, OT#1', value: 'rc4' },
+      { label: 'Preview conversion to ' + other.toUpperCase(), description: 'Review changes before applying', value: 'preview' },
       { label: 'Use configured default', description: 'siasunSpf.dialect', value: 'default' },
     ];
     if (auto) choices.push({
@@ -211,10 +244,11 @@ export async function activate(context: vscode.ExtensionContext) {
       placeHolder: auto ? 'Switching dialects will rewrite supported instructions in this file.' : undefined,
     });
     if (!choice || doc.isClosed || doc.languageId !== language || dialect(doc) !== from) return;
-    const selected = choice.value === 'switchOnly' ? other : choice.value;
+    const preview = choice.value === 'preview';
+    const selected = choice.value === 'switchOnly' || choice.value === 'preview' ? other : choice.value;
     const to = selected === 'default' ? configuredDialect(doc) : selected;
     let converted = false;
-    if (from !== to && choice.value !== 'switchOnly' && auto && doc.getText().trim()) {
+    if (preview || (from !== to && choice.value !== 'switchOnly' && auto && doc.getText().trim())) {
       const version = doc.version;
       const plan = await conversionPlan(doc, from, version);
       if (doc.isClosed || doc.languageId !== language || dialect(doc) !== from) return;
@@ -223,7 +257,23 @@ export async function activate(context: vscode.ExtensionContext) {
         return;
       }
       if ('error' in plan) {
+        if (preview) {
+          void explainFailure(doc, 'Cannot preview this conversion.', plan);
+          return;
+        }
         void explainFailure(doc, 'Switched to ' + to.toUpperCase() + ' without rewriting.', plan);
+      } else if (preview) {
+        const edit = plan.edits[0];
+        if (!edit) {
+          void window.showInformationMessage('No SPF source changes are needed. The dialect is unchanged.');
+          return;
+        }
+        const title = vscode.workspace.asRelativePath(doc.uri) + ' · ' + from.toUpperCase() + ' → ' + to.toUpperCase();
+        const source = doc.getText();
+        await previews.show(title, source, convertedText(source, edit), from.toUpperCase(), to.toUpperCase(),
+          { doc, version, from, to, edit });
+        if (plan.warnings.length) void window.showWarningMessage(plan.warnings.join(' '));
+        return;
       } else if (plan.edits.length) {
         converted = await applyConversion(editor, plan.edits[0], to, selected === 'default');
         if (!converted) {
@@ -252,6 +302,8 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     status,
     commands.registerCommand('siasunSpf.selectDialect', selectDialect),
+    commands.registerCommand('siasunSpf.previewDialectConversion', () => selectDialect('preview')),
+    commands.registerCommand('siasunSpf.applyDialectConversion', applyPreview),
     commands.registerCommand('siasunSpf.newProgram', async () => {
       const doc = current()?.document;
       if (doc) await files.get(doc)?.opening;

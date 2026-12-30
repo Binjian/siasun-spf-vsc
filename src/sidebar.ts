@@ -1,4 +1,5 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { registerDiff } from './diff';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import type * as VSCode from 'vscode';
@@ -363,29 +364,9 @@ export class Sidebar {
 // Virtual text documents make both sides of the diff read-only. The submitted
 // snapshot remains the baseline even if the active editor changes during analysis.
 export function registerReviews(vscode: typeof VSCode, context: VSCode.ExtensionContext): Compare {
-  const snapshots = new Map<string, string>();
-  const scheme = 'siasun-spf-review';
-  context.subscriptions.push(
-    vscode.workspace.registerTextDocumentContentProvider(scheme, {
-      provideTextDocumentContent: uri => snapshots.get(uri.toString()),
-    }),
-    vscode.workspace.onDidCloseTextDocument(document => snapshots.delete(document.uri.toString())),
-  );
-  return async (source, annotated) => {
-    const root = scheme + ':/' + randomUUID();
-    // Leave review snapshots extensionless so partial selections don't trigger SPF diagnostics.
-    const left = vscode.Uri.parse(root + '/Submitted');
-    const right = vscode.Uri.parse(root + '/Annotated');
-    snapshots.set(left.toString(), source);
-    snapshots.set(right.toString(), annotated);
-    try {
-      await vscode.commands.executeCommand('vscode.diff', left, right, 'SPF analysis · Submitted ↔ Annotated', { preview: false });
-    } catch (error) {
-      snapshots.delete(left.toString());
-      snapshots.delete(right.toString());
-      throw error;
-    }
-  };
+  const diff = registerDiff(vscode, context, 'siasun-spf-review');
+  return (source, annotated) =>
+    diff.show('SPF analysis · Submitted ↔ Annotated', source, annotated, 'Submitted', 'Annotated');
 }
 
 export function registerSidebar(
