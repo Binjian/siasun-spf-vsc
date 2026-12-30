@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Enable `siasunSpf.guidanceLean` to require a Lean comparison for each generated or repaired block. Review the state count in the diff title or inspect register differences when a check fails.
+
 ## 0.7.0
 
 - Edit typed Python, Rust, C and C++ host blocks in SPF+ with embedded coloring, snippets, completions, signature help and navigation.

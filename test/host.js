@@ -158,6 +158,7 @@ exports.run = async function run() {
   const second = (await openJob('second.TXT', missing)).document;
   const [labelIssue] = await expectDiagnostics(second, 'RC4');
   assert.equal(config.get('guidanceProvider'), 'offline');
+  assert.equal(config.get('guidanceLean'), false);
   if (vscode.workspace.isTrusted) {
     const fixes = await execute('vscode.executeCodeActionProvider', second.uri, labelIssue.range, 'quickfix');
     assert.ok(fixes.some(f => f.command?.command === 'siasunSpf.repairBlock'));

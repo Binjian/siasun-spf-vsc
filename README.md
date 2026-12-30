@@ -92,6 +92,10 @@ END
 2. 若自动转换不支持某个指令块，先在副本中选择目标版本并保留源码。选中该块，使用 **Repair Block with Guidance** 提交原文，或用生成命令描述目标行为。部分诊断也提供修复建议入口。离线修复限于少数错误，例如跳转标签拼写错误。
 3. 核对目标、提示词或修复源码及约束后，点击 **Generate Preview**。扩展在本地检查修改后的完整文档。复核警告和只读差异后，点击 **Apply Guidance Proposal** 才会修改原文。若文档、版本或相关设置已变更，请重新生成预览。迁移后仍需独立验证执行效果。
 
+如需在预览前比对 Lean 与 SPF 虚拟机的结果，请在同一 Python 环境中安装带有原生验证器的 `robot-language-lean-checker`，并在用户设置中启用 `siasunSpf.guidanceLean`（默认关闭）。可先试用 `Set I[1] to 7`。两者会对提议的代码块单独执行一次整数逻辑检查，初始寄存器为空。比对一致时，差异视图标题会显示 Lean 检查的状态数。结论仅适用于此次执行。检查不可用、指令不受支持或结果不一致时，扩展会阻止预览。若有反例，错误消息会显示寄存器差异及可用的 Jupyter 回归断言。
+
+选择模型服务并启用 Lean 后，确认一次最多允许两次请求。修复时会先检查可运行的原始代码，首次请求可能附带检查结果。重试可能向同一服务发送草稿、诊断和执行轨迹。两次请求的反馈都可能包含用例编号及最多八个寄存器的虚拟机与 Lean 差异值。完整报告和重放数据保留在本地。
+
 `siasunSpf.profiles` 按版本指定寄存器范围、作业和点位。`siasunSpf.guidanceInventory` 中的 `registers` 默认允许 1 至 10 号整数寄存器，并排除越界和预留项。输出端口 `outputs`、完整运动参数 `moves` 及 SPF+ 直接生成时的无参过程名 `procedures` 均须显式指定。运动点必须在配置中登记。
 
 只有选择 `ollama` 或 `llamacpp` 并确认请求后，才会向指定模型服务发送数据。请为扩展宿主设置 `SPF_GUIDANCE_URL`。Ollama 还需 `SPF_GUIDANCE_MODEL`，llama.cpp 需启用 llguidance。请勿提交敏感内容。
@@ -351,7 +355,17 @@ The default `siasunSpf.guidanceProvider` is `offline`. It accepts a small set of
 
 Set `profiles` per dialect for register bounds, jobs and positions. The default integer indices are 1–10, excluding out-of-range and reserved registers. In each `guidanceInventory` entry, explicitly list any approved `outputs`, reviewed `moves` (name, op, point, v, acc and cnt), and zero-argument `procedures` for direct SPF+ generation. Each motion point must appear in the profile. Native fragment jumps can use local labels.
 
-To enable model requests, choose `ollama` or `llamacpp` and set `SPF_GUIDANCE_URL` in the extension host environment to an HTTPS or loopback HTTP base URL. Ollama also needs `SPF_GUIDANCE_MODEL`. Direct source generation requires a llama.cpp server built with llguidance. Each request requires confirmation. The service may retain prompts, repair text and constraints. Keep sensitive material local.
+To enable model requests, choose `ollama` or `llamacpp` and set `SPF_GUIDANCE_URL` in the extension host environment to an HTTPS or loopback HTTP base URL. Ollama also needs `SPF_GUIDANCE_MODEL`. Direct source generation requires a llama.cpp server built with llguidance. Each preview requires confirmation. The service may retain prompts, repair text and constraints. Keep sensitive material local.
+
+#### Require a Lean comparison before preview
+
+Install a platform wheel of `robot-language-lean-checker` including its native verifier in the same environment as the Lean-enabled guidance package. Enable `siasunSpf.guidanceLean` in your user settings. It defaults to `false`. Try `Set I[1] to 7` in an RC5 editor.
+
+The checker and the SPF VM compare final integer registers for the proposed block in isolation, with no initial register values. SPF+ proposals use the generated native instructions. The diff title shows the number of Lean states checked. The result covers this one execution only. Python still checks the merged document separately. Review interactions with surrounding code before applying.
+
+A missing checker, unsupported operation, inconclusive result or disagreement blocks the preview. Use self-contained integer logic. For a disagreement, inspect the reported differences and any suggested Jupyter `%assert` before adding it to a regression test. The extension never runs the assertion.
+
+Offline mode makes one local attempt. With Lean enabled and a model provider selected, the confirmation covers up to two requests. For repairs, Lean checks runnable source before the first request and that request can include the findings. A retry may send the draft, diagnostics and trace to the same service. Either request can include the case index when applicable and the differing VM and Lean values for up to eight registers. Full register maps and replay objects stay local.
 
 ### Formatting
 

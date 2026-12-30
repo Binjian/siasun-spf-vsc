@@ -17,6 +17,13 @@ Set `SPF_TEST_PYTHON` to an interpreter with the matching parser wheel before ru
 `npm test` to exercise the four optional Python checks. They invoke the same isolated
 script used by the editor. No Python installation is needed for the WebAssembly or LSP tests.
 
+Set `SPF_GUIDANCE_TEST_PYTHON` to a Python environment containing the guidance
+package and its dependencies to exercise offline generation and compilation.
+Set `SPF_GUIDANCE_LEAN_TEST_PYTHON` to an environment that also has the optional
+Lean checker and native executable to check RC4 and RC5 proposals. Both tests
+launch Python in isolated mode, so install the packages in the environment.
+The mock tests cover consent, mismatches and missing evidence without Lean.
+
 Set `SPF_HOST_TEST_PYTHON` to an isolated Python 3.12+ interpreter with the
 host-enabled parser and compiler to include real worker tests in `npm test`.
 Install Rust 2021, C11 and C++17 toolchains on PATH or set `SPF_RUSTC`,

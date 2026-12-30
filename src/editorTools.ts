@@ -41,6 +41,58 @@ type ToolError = { error: string; line?: number; column?: number };
 type Result = { diagnostics: Finding[] } | { main: string; jobs: Record<string, string>; scratch: number[] }
   | ToolError;
 
+interface LeanReport {
+  status: string;
+  matched: boolean;
+  reason: string;
+  states_checked?: number;
+  vm_registers?: Record<string, number>;
+  lean_registers?: Record<string, number>;
+  counterexample?: {
+    differences: Record<string, { vm: number | null; lean: number | null }>;
+    assertions: string[];
+  };
+}
+
+function leanError(report: LeanReport, fallback: string) {
+  const reason = typeof report.reason === 'string' && report.reason ? report.reason : fallback;
+  const details = ['Lean check failed. ' + reason.slice(0, 500)];
+  const example = report.counterexample;
+  if (example?.differences) {
+    for (const [name, values] of Object.entries(example.differences).slice(0, 3)) {
+      if (/^[IB](?:\d+|\[\d+\])$/.test(name) && values &&
+          [values.vm, values.lean].every(v => v === null || Number.isSafeInteger(v))) {
+        details.push(name + ' had VM ' + (values.vm ?? 'unset') + ' and Lean ' + (values.lean ?? 'unset') + '.');
+      }
+    }
+    const assertion = example.assertions?.[0];
+    if (typeof assertion === 'string' && /^%assert [IB](?:\d+|\[\d+\]) == -?\d+$/.test(assertion)) {
+      details.push('Review this regression check in Jupyter. ' + assertion);
+    }
+  }
+  return new Error(details.join(' ').slice(0, 1000));
+}
+
+// The editor requests one standalone run. A missing or inconsistent reply must
+// never produce an applicable preview when the user requires Lean.
+export function leanSummary(report?: LeanReport): string {
+  if (report?.matched === false) throw leanError(report, 'The proposal could not be verified.');
+  const states = report?.states_checked;
+  const vm = report?.vm_registers;
+  const lean = report?.lean_registers;
+  if (report?.matched !== true || report.status !== 'matched' || typeof report.reason !== 'string' ||
+      report.counterexample ||
+      !states || !Number.isSafeInteger(states) || states < 1 ||
+      !vm || typeof vm !== 'object' || Array.isArray(vm) ||
+      !lean || typeof lean !== 'object' || Array.isArray(lean) ||
+      Object.keys(vm).length !== Object.keys(lean).length ||
+      Object.entries(vm).some(([name, value]) => !/^[IB](?:\d+|\[\d+\])$/.test(name) ||
+        !Number.isSafeInteger(value) || value !== lean[name])) {
+    throw new Error('Missing or inconsistent Lean evidence. Check the installed siasun-spf-guidance version.');
+  }
+  return 'Lean matched proposal · ' + states + (states === 1 ? ' state' : ' states');
+}
+
 // Use only fixed entry points. Project paths, prompts and source never
 // enter the command line or Python module search path.
 function runPython<T>(python: string, request: object, guidance: boolean, signal?: AbortSignal,
@@ -60,7 +112,9 @@ function runPython<T>(python: string, request: object, guidance: boolean, signal
           return reject(new Error('Check siasunSpf.pythonPath and the installation of ' + dependency + '.'));
         }
         // The guidance CLI returns structured diagnostics even on failure.
-        if (guidance && typeof result?.error === 'string') return reject(new Error(result.error.slice(0, 1000)));
+        if (guidance && typeof result?.error === 'string') {
+          return reject(result.lean ? leanError(result.lean, result.error) : new Error(result.error.slice(0, 1000)));
+        }
         if (error || !result || typeof result !== 'object' || Array.isArray(result)) {
           return reject(new Error('Invalid response from the local SPF tools.'));
         }
@@ -82,7 +136,8 @@ export function runHostTool(python: string, request: HostRequest, signal?: Abort
 }
 
 export async function runGuidanceTool(python: string, request: object, signal: AbortSignal) {
-  const result = await runPython<{ source: string; jobs: Record<string, string> }>(python, request, true, signal);
+  const result = await runPython<{ source: string; jobs: Record<string, string>; lean?: LeanReport }>(
+    python, request, true, signal);
   if (typeof result.source !== 'string' || !result.source.trim() || result.source.length > maxLength ||
       !result.jobs || typeof result.jobs !== 'object' || Array.isArray(result.jobs)) {
     throw new Error('Incomplete response from siasun-spf-guidance.');

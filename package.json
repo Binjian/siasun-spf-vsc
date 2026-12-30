@@ -335,6 +335,12 @@
           "scope": "machine",
           "description": "Provider for explicit block proposals. Offline uses local rules. The other modes require SPF_GUIDANCE_URL in the extension host environment. Ollama also requires SPF_GUIDANCE_MODEL."
         },
+        "siasunSpf.guidanceLean": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Require Lean and the SPF VM to agree on the proposed block's final integer registers before preview. Requires robot-language-lean-checker in the configured Python environment. With a model provider, confirmation allows one retry with verification feedback."
+        },
         "siasunSpf.guidanceInventory": {
           "type": "object",
           "patternProperties": {

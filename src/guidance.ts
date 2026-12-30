@@ -1,7 +1,7 @@
 import type * as VSCode from 'vscode';
 import type { Dialect } from './catalog';
 import { registerDiff } from './diff';
-import { runEditorTool, runGuidanceTool } from './editorTools';
+import { leanSummary, runEditorTool, runGuidanceTool } from './editorTools';
 import { plusId } from './plus';
 import { instructions, maxLength } from './sections';
 import { endpoint } from './transport';
@@ -23,6 +23,8 @@ function options(workspace: typeof VSCode.workspace, doc: Document, dialect: Dia
   const settings = workspace.getConfiguration('siasunSpf', doc.uri);
   const provider = settings.get<string>('guidanceProvider', 'offline');
   if (!['offline', 'ollama', 'llamacpp'].includes(provider)) throw new Error('Unknown guidance provider.');
+  const lean = settings.get<boolean>('guidanceLean', false);
+  if (typeof lean !== 'boolean') throw new Error('Set siasunSpf.guidanceLean to true or false.');
   const url = process.env.SPF_GUIDANCE_URL;
   const model = process.env.SPF_GUIDANCE_MODEL;
   if (provider !== 'offline' && (!url || (provider === 'ollama' && !model))) {
@@ -43,6 +45,7 @@ function options(workspace: typeof VSCode.workspace, doc: Document, dialect: Dia
       procedures: inventory.procedures,
       scratch: settings.get<number[]>('scratchRegisters', []),
       format: provider === 'llamacpp' ? 'source' : 'plan',
+      ...(lean && { lean, attempts: provider === 'offline' ? 1 : 2 }),
     },
   };
 }
@@ -123,10 +126,17 @@ export function registerGuidance(
     const confirm = 'Generate Preview';
     const detail = [
       'Python checks the entire edited document locally. No edit is applied until you accept the diff.',
+      constraints.lean && 'Lean and the VM must agree on final integer registers for the proposed block alone, starting with no initial values.',
+      constraints.attempts === 2 && [
+        'Allow up to two model requests.',
+        fixing && 'Lean checks runnable repair source before the first request. That request may include the findings.',
+        'A retry may send the draft, diagnostics and trace to the same service.',
+        'Lean findings may include a case index and up to eight VM and Lean register differences. Full reports stay local.',
+      ].filter(Boolean).join(' '),
       constraints.provider === 'offline' ? 'No network request.' : 'The model service may retain submitted data.',
       (fixing ? 'Source for repair\n' : 'Prompt\n') + (prompt ?? target.source),
       'Profile and constraints\n' + JSON.stringify({ ...constraints, labels: payload.labels }),
-    ].join('\n\n');
+    ].filter(Boolean).join('\n\n');
     const answer = await window.showWarningMessage(title + ' ' + target.where + ' using ' + destination + '?',
       { modal: true, detail }, confirm);
     if (answer !== confirm || !valid()) return;
@@ -139,13 +149,14 @@ export function registerGuidance(
         try {
           const result = await request(python, payload, controller.signal);
           if (controller.signal.aborted || !valid()) return;
+          const evidence = constraints.lean ? leanSummary(result.lean) + ' · ' : '';
           if (!plus && Object.keys(result.jobs).length) {
             throw new Error('The proposal requires additional jobs. Generate in an SPF+ editor to keep all procedures.');
           }
           const eol = doc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
           const replacement = result.source.trimEnd().split(/\r?\n/).map(line => target.indent + line).join(eol)
             + (target.insert ? eol : '');
-          if (replacement === target.source) return void window.showInformationMessage('No SPF changes needed.');
+          if (replacement === target.source) return void window.showInformationMessage(evidence + 'No SPF changes needed.');
           const before = doc.getText();
           const candidate = before.slice(0, target.start) + replacement + before.slice(target.end);
           if (candidate.length > maxLength) throw new Error('Proposed program exceeds the analysis size limit.');
@@ -167,7 +178,7 @@ export function registerGuidance(
               report.diagnostics.slice(0, 3).map(item => item.message).join(' '));
           }
           const range = new vscode.Range(doc.positionAt(target.start), doc.positionAt(target.end));
-          await previews.show(title + ' · ' + target.where, before, candidate, 'Original', 'Proposal',
+          await previews.show(evidence + title + ' · ' + target.where, before, candidate, 'Original', 'Proposal',
             { doc, valid, range, replacement });
         } catch (error) {
           if (!controller.signal.aborted) throw error;
