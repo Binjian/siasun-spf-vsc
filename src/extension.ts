@@ -13,6 +13,7 @@ import { registerChecks } from './checks';
 import { registerGuidance } from './guidance';
 import { registerHostCommands } from './hostCommands';
 import { registerLibraryCommands } from './libraryCommands';
+import { registerNotebooks, Notebooks } from './notebooks';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -35,6 +36,7 @@ function convertedText(text: string, edit: Edit) {
 }
 
 let client: LanguageClient | undefined;
+let notebookManager: Notebooks | undefined;
 
 function settings(doc?: Document) {
   return vscode.workspace.getConfiguration('siasunSpf', doc?.uri);
@@ -363,6 +365,9 @@ export async function activate(context: vscode.ExtensionContext) {
   }
   const checks = registerChecks(context, dialect, openProgram);
   registerHostCommands(vscode, context);
+  const notebooks = notebookManager = registerNotebooks(context, () => {
+    if (lsp.isRunning()) void lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+  });
   const libraries = registerLibraryCommands(vscode, context, () => {
     if (lsp.isRunning()) return lsp.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
   });
@@ -378,6 +383,8 @@ export async function activate(context: vscode.ExtensionContext) {
 }
 
 export async function deactivate() {
+  await notebookManager?.dispose();
+  notebookManager = undefined;
   await client?.dispose();
   client = undefined;
 }

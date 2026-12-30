@@ -29,6 +29,7 @@
     "rc5"
   ],
   "main": "./out/extension.js",
+  "activationEvents": ["onNotebook:jupyter-notebook"],
   "scripts": {
     "compile": "tsc -p .",
     "watch": "tsc -w -p .",
@@ -126,6 +127,24 @@
       }
     ],
     "commands": [
+      {
+        "command": "siasunSpf.discoverKernels",
+        "title": "Discover Local Jupyter Kernels",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.installKernels",
+        "title": "Register RC4 and RC5 Jupyter Kernels",
+        "category": "SIASUN SPF",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.restartNotebook",
+        "title": "Restart SPF Notebook and Clear Permissions",
+        "category": "SIASUN SPF",
+        "enablement": "notebookType == jupyter-notebook && isWorkspaceTrusted"
+      },
       {
         "command": "siasunSpf.inspectLibraries",
         "title": "Inspect SPF+ Libraries",
