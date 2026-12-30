@@ -54,7 +54,10 @@ export interface LibraryReport {
   column?: number;
   registers?: Record<string, number>;
   steps?: number;
-  trace?: { name: string; line: number; destination: string; arguments: unknown[]; result: unknown }[];
+  trace?: {
+    name: string; line: number; destination: string; arguments: unknown[]; result: unknown;
+    inout?: Record<string, number[]>;
+  }[];
 }
 interface HostCall {
   name: string;

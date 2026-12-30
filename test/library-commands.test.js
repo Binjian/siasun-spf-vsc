@@ -72,7 +72,7 @@ function client(t, target = 'rc5', link = 'dynamic') {
     if (payload.mode === 'check-libraries') return {};
     if (payload.mode === 'inspect-libraries') return { ...state.report, files: state.files };
     if (state.changedDuringRun) return { error: 'SDK changed. Inspect again.' };
-    return { registers: { I1: 8 }, steps: 3, trace: [
+    return state.result ?? { registers: { I1: 8 }, steps: 3, trace: [
       { line: 2, name: 'geometry.twice', destination: 'I1', arguments: [4], result: 8 },
     ] };
   });
@@ -142,6 +142,16 @@ for (const dialect of ['rc4', 'rc5']) for (const link of ['static', 'dynamic']) 
     assert.deepEqual(state.errors, []);
   });
 }
+
+test('run output separates input snapshots from named INOUT updates and scalar results', async t => {
+  const state = client(t);
+  state.result = { registers: { I1: 4, I2: 5, I3: 6, I4: 15 }, steps: 6, trace: [
+    { line: 5, name: 'geometry.adjust', destination: 'I4', arguments: ['轴', [1, 2, 3]], result: 15,
+      inout: { values: [4, 5, 6] } },
+  ] };
+  await state.command('run');
+  assert.ok(state.output.at(-1).includes('I4 = geometry.adjust("轴", [1,2,3]) → 15 · INOUT {"values":[4,5,6]}'));
+});
 
 test('an incomplete buffer gets signatures and source diagnostics but cannot execute', async t => {
   const state = client(t);

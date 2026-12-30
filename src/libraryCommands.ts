@@ -30,7 +30,8 @@ function trace(report: LibraryReport) {
   return [
     'Offline VM · ' + report.steps + ' steps',
     ...(report.trace ?? []).map(item => '  Line ' + item.line + ' · ' + item.destination + ' = ' +
-      item.name + '(' + item.arguments.map(v => JSON.stringify(v)).join(', ') + ') → ' + JSON.stringify(item.result)),
+      item.name + '(' + item.arguments.map(v => JSON.stringify(v)).join(', ') + ') → ' + JSON.stringify(item.result) +
+      (item.inout ? ' · INOUT ' + JSON.stringify(item.inout) : '')),
     'Registers · ' + JSON.stringify(report.registers),
   ].join('\n');
 }

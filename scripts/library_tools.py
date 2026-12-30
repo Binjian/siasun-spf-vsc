@@ -11,6 +11,7 @@ try:
         CompileError,
         ExecutionError,
         HostRuntime,
+        LibraryCallResult,
         Op,
         VirtualRobot,
         compile_plus_program,
@@ -30,7 +31,7 @@ except ImportError:
     print(
         json.dumps(
             {
-                "error": "Install tree-sitter-siasun and siasun-spf-compiler from spf-libraries-v2."
+                "error": "Install tree-sitter-siasun and siasun-spf-compiler from spf-libraries-phase10-v1."
             }
         )
     )
@@ -134,6 +135,27 @@ def trace_value(value):
     return "<handle>"
 
 
+def trace_arguments(function, args):
+    """Show one value per declared parameter, even for flattened VM inputs."""
+    if function.result_type is None:
+        return [trace_value(v) for v in args]
+    values = []
+    offset = 0
+    for t in function.input_types:
+        width = len(t.fields) if t.kind == "STRUCT" else t.length or 1
+        lanes = args[offset:offset + width]
+        offset += width
+        if t.kind == "STRING":
+            values.append(bytes(map(int, lanes)).rstrip(b"\0").decode("utf-8"))
+        elif t.kind == "STRUCT":
+            values.append({field[0]: v for field, v in zip(t.fields, lanes, strict=True)})
+        elif t.kind in ("ARRAY", "BUFFER", "INOUT"):
+            values.append(list(lanes))
+        else:
+            values.append(trace_value(lanes[0]))
+    return values
+
+
 def simulate(program, sdk):
     samples = []
 
@@ -142,7 +164,12 @@ def simulate(program, sdk):
             if len(samples) >= 64:
                 raise HostError("Editor run exceeded 64 library calls.")
             result = super().call(function, args)
-            samples.append(([trace_value(v) for v in args], trace_value(result)))
+            sample = {"arguments": trace_arguments(function, args)}
+            if isinstance(result, LibraryCallResult):
+                sample.update(result=trace_value(result.value), inout=result.inout)
+            else:
+                sample["result"] = trace_value(result)
+            samples.append(sample)
             return result
 
     with RecordingRuntime(libraries=sdk) as hosts:
@@ -158,10 +185,9 @@ def simulate(program, sdk):
                 "name": ins.operand,
                 "line": ins.line,
                 "destination": ins.dest,
-                "arguments": args,
-                "result": value,
+                **sample,
             }
-            for ins, (args, value) in zip(reached, samples, strict=True)
+            for ins, sample in zip(reached, samples, strict=True)
         ],
     }
 

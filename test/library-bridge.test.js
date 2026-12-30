@@ -12,12 +12,91 @@ const { SpfDocument } = require('../out/service');
 
 const python = process.env.SPF_TEST_PYTHON || process.env.SPF_HOST_TEST_PYTHON;
 const sdk = process.env.SPF_LIBRARY_DEMO_SDK;
+const parameters = process.env.SPF_PARAMETER_DEMO_SDK;
 const enabled = !!(python && sdk);
 const imports = ['geometry', 'optimization', 'filtering'];
 const fixture = () => fs.readFileSync(path.join(path.dirname(sdk), 'program.spfplus'), 'utf8');
 const inspect = (request) => runLibraryTool(python, { mode: 'inspect-libraries', ...request });
 const check = (request) => runLibraryTool(python, { mode: 'check-libraries', ...request });
 const run = (request) => runLibraryTool(python, { mode: 'run-libraries', ...request });
+
+// parameters_demo.py --build-only emits both programs and all three SDKs.
+for (const dialect of ['rc4', 'rc5']) for (const link of ['static', 'dynamic']) {
+  for (const buffers of [false, true]) {
+    const file = buffers ? 'buffers.spfplus' : 'program.spfplus';
+    test([dialect, link, 'C/C++/Rust parameter inspection and copyback', file].join(' '),
+      { skip: !(python && parameters) }, async t => {
+        const source = fs.readFileSync(path.join(path.dirname(parameters), file), 'utf8');
+        const request = { source, dialect, link, manifest: parameters };
+        const view = await inspect(request);
+        assert.equal(view.error, undefined);
+        assert.equal(view.trace, undefined);
+        const { libraries, fingerprint } = view;
+        assert.deepEqual(view.imports, imports);
+        assert.deepEqual(Object.values(libraries).map(l => l.language), ['c', 'cpp', 'rust']);
+        assert.ok(Object.values(libraries).every(l => l.link === link));
+        assert.equal(require('../out/libraryLanguage').libraryCatalog(libraries), libraries);
+        const analyzer = await createAnalyzer();
+        t.after(() => analyzer.dispose());
+        const editor = text => {
+          const doc = TextDocument.create('file:///parameters.spfplus', plusId, 1, text);
+          return { api: new SpfDocument(doc, dialect, analyzer, new Set(), libraries), end: doc.positionAt(text.length) };
+        };
+        assert.deepEqual(editor(source).api.diagnostics(), []);
+        assert.deepEqual(await check({ source, dialect, libraries }), { imports });
+        const reg = n => dialect === 'rc4' ? 'I' + n : 'I[' + n + ']';
+        const calls = [];
+        for (const [name, prefix] of [['geometry', 'c_'], ['optimization', ''], ['filtering', 'rust_']]) {
+          const symbol = prefix + (buffers ? 'transform' : 'adjust');
+          calls.push(name + '.' + symbol);
+          const fn = libraries[name].functions[symbol];
+          assert.deepEqual(fn.input_types.map(t => [t.kind, t.length]), buffers
+            ? [['ENUM', 0], ['BUFFER', 3], ['INOUT', 3]] : [['STRING', 16], ['INOUT', 3]]);
+          assert.equal(fn.input_types.at(-1).name, buffers ? 'BYTE' : 'INT');
+          assert.equal(fn.result_type.kind, buffers ? 'ENUM' : 'INT');
+          const start = 'IMPORT LIBRARY ' + name + '\n' + reg(4) + ' = ' + name + '.';
+          const { api, end } = editor(start);
+          const item = api.completions(end, false).find(item => item.label === symbol);
+          assert.match(item.detail, buffers ? /ENUM Mode .*BUFFER BYTE\[3\].*INOUT BYTE/ : /STRING.*INOUT INT/);
+          assert.deepEqual(editor(start + item.insertText).api.diagnostics(), []);
+          const bad = start + symbol + (buffers ? '("Run", [1, 2, 256], ' : '("关节关节关节", ') + '[I1, I2, I3])';
+          assert.ok(editor(bad).api.diagnostics().some(d => d.range.start.line === 1));
+          const failure = await check({ dialect, libraries, source: bad });
+          assert.equal(failure.line, 2);
+          assert.match(failure.error, buffers ? /BUFFER/ : /UTF-8/);
+        }
+        const result = await run({ ...request, fingerprint, allow: imports });
+        assert.equal(result.error, undefined);
+        assert.equal(result.steps, 8);
+        assert.deepEqual(result.trace.map(call => call.name), calls);
+        assert.deepEqual(result.trace.map(call => call.arguments), buffers ? [
+          [1, [0, 128, 255], [1, 2, 3]], [0, [255, 1, 129], [2, 131, 3]], [1, [254, 127, 0], [1, 132, 132]],
+        ] : [['arm', [1, 2, 3]], ['关节', [4, 5, 6]], ['轴1', [10, 11, 12]]]);
+        assert.deepEqual(result.trace.map(call => call.inout), buffers
+          ? [{ out: [2, 131, 3] }, { out: [1, 132, 132] }, { out: [0, 4, 133] }]
+          : [{ values: [4, 5, 6] }, { values: [10, 11, 12] }, { values: [14, 15, 16] }]);
+        const final = buffers ? [0, 4, 133, 0, 1, 0] : [14, 15, 16, 15, 33, 45];
+        assert.deepEqual(result.trace.map(call => call.result), final.slice(3));
+        assert.deepEqual([1, 2, 3, 4, 5, 6].map(n => result.registers[reg(n)]), final);
+        if (process.env.SPF_GUIDANCE_TEST_PYTHON) {
+          const slots = ['I[1]', 'I[2]', 'I[3]'];
+          const steps = [
+            ...[1, 2, 3].map(register => ({ op: 'set', register, value: register })),
+            ...calls.map((fn, index) => ({
+              op: 'library', function: fn, destination: 'I[' + (index + 4) + ']',
+              arguments: buffers ? { mode: 'Run', data: [0, 128, 255], out: slots } : { label: '轴', values: slots },
+            })),
+          ];
+          const draft = await runGuidanceTool(process.env.SPF_GUIDANCE_TEST_PYTHON, {
+            libraries, language: 'plus', dialect, provider: 'offline', format: 'plan', prompt: JSON.stringify({ steps }),
+          }, new AbortController().signal);
+          assert.equal(draft.registers, undefined);
+          assert.deepEqual(editor(draft.source).api.diagnostics(), []);
+          assert.deepEqual(await check({ source: draft.source, dialect, libraries }), { imports });
+        }
+      });
+  }
+}
 
 for (const dialect of ['rc4', 'rc5']) for (const link of ['static', 'dynamic']) {
   test(dialect + ' ' + link + ' uses the same C, C++ and Rust types for discovery, editing and execution',
