@@ -17,17 +17,39 @@ interface Finding {
   message: string;
   severity: string;
 }
+export interface HostRequest extends Omit<Request, 'mode'> {
+  mode: 'inspect-hosts' | 'run-hosts';
+  allow?: string[];
+}
+interface HostCall {
+  name: string;
+  line: number;
+  job: string;
+  destination: string;
+  arguments: (string | number)[];
+}
+export interface HostReport {
+  functions: { name: string; language: string; parameters: string[]; line: number }[];
+  calls: HostCall[];
+  scratch_used: number[];
+  registers?: Record<string, number>;
+  steps?: number;
+  event_count?: number;
+  trace?: (HostCall & { language: string; arguments: number[]; result: number })[];
+}
+type ToolError = { error: string; line?: number; column?: number };
 type Result = { diagnostics: Finding[] } | { main: string; jobs: Record<string, string>; scratch: number[] }
-  | { error: string; line?: number; column?: number };
+  | ToolError;
 
 // Use only fixed entry points. Project paths, prompts and source never
 // enter the command line or Python module search path.
-function runPython<T>(python: string, request: object, guidance: boolean, signal?: AbortSignal): Promise<T> {
+function runPython<T>(python: string, request: object, guidance: boolean, signal?: AbortSignal,
+  timeout = guidance ? 180000 : 15000): Promise<T> {
   const executable = python || (process.platform === 'win32' ? 'python' : 'python3');
   return new Promise((resolve, reject) => {
     const entry = guidance ? ['-m', 'siasun_spf_guidance'] : [path.resolve(__dirname, '../scripts/editor_tools.py')];
     const child = execFile(executable, ['-I', '-X', 'utf8', ...entry],
-      { cwd: __dirname, encoding: 'utf8', timeout: guidance ? 180000 : 15000,
+      { cwd: __dirname, encoding: 'utf8', timeout,
         maxBuffer: 8 * 1024 * 1024, windowsHide: true, signal },
       (error, stdout) => {
         if (error?.killed) return reject(new Error('The local SPF process stopped or timed out.'));
@@ -52,6 +74,11 @@ function runPython<T>(python: string, request: object, guidance: boolean, signal
 export function runEditorTool(python: string, request: Request): Promise<Result> {
   if (request.source.length > maxLength) return Promise.reject(new Error('Program exceeds the analysis size limit.'));
   return runPython(python, request, false);
+}
+
+export function runHostTool(python: string, request: HostRequest, signal?: AbortSignal): Promise<HostReport | ToolError> {
+  if (request.source.length > maxLength) return Promise.reject(new Error('Program exceeds the analysis size limit.'));
+  return runPython(python, request, false, signal, request.mode === 'run-hosts' ? 180000 : 15000);
 }
 
 export async function runGuidanceTool(python: string, request: object, signal: AbortSignal) {
