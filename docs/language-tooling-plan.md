@@ -8,8 +8,9 @@ formatting for both RC4 and RC5. Marketplace publication is a separate step.
 
 1. **Share parsing and analysis.** Use the bundled Tree-sitter WASM parsers
    for syntax diagnostics, local label checks and formatting. Keep UTF-16
-   offsets relative to the whole document, even when a job contains headers
-   and only the instructions between `#INST` and `#PARAM` are parsed.
+   offsets relative to the whole document. A separate job parser indexes
+   taught points around the native instruction range. The SPF+ parser handles
+   documents whose LSP language identifier is `siasun-spf-plus`.
 2. **Run the server locally.** VS Code starts the Node.js server and exchanges
    Language Server Protocol (LSP) messages over standard input and output.
    The client supplies the active dialect and diagnostics setting for each

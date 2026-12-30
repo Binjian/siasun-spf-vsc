@@ -13,7 +13,11 @@ npm test
 npm run package
 ```
 
-The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.5.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, both WASM parsers, the grammar, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
+Set `SPF_TEST_PYTHON` to an interpreter with the matching parser wheel before running
+`npm test` to exercise the four optional Python checks. They invoke the same isolated
+script used by the editor. No Python installation is needed for the WebAssembly or LSP tests.
+
+The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.6.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, all four WASM parsers, both TextMate grammars, the optional Python bridge, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
 To develop interactively, open this folder as a workspace and press **F5**. Open both counters in [examples](../examples) and check that the status bar detects each dialect. Use a copy to test switching dialects and undoing the rewrite. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
@@ -29,7 +33,7 @@ The first command tests the source build. The second installs the previously bui
 To keep the extension in your regular editor, install the package separately.
 
 ```sh
-code --install-extension ./siasun-spf-0.5.0.vsix
+code --install-extension ./siasun-spf-0.6.0.vsix
 ```
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
@@ -72,8 +76,8 @@ npm test
 npm run package:lsp
 cd dist
 ./siasun-spf-lsp --version
-sha256sum -c siasun-spf-lsp-0.5.0-linux-x64.tar.gz.sha256
-tar -tzf siasun-spf-lsp-0.5.0-linux-x64.tar.gz
+sha256sum -c siasun-spf-lsp-0.6.0-linux-x64.tar.gz.sha256
+tar -tzf siasun-spf-lsp-0.6.0-linux-x64.tar.gz
 ```
 
 `npm run build:lsp` embeds the compiled server, runtime dependencies, WASM
@@ -130,9 +134,9 @@ test token and confirm that the old credential is rejected.
 
 ## Update the parsers
 
-The bundled parsers come from `tree-sitter-siasun` revision `8b45ebbc72f85858725706ec61709f1e16badcf4` under `../treesitter4robotcode/vendors/tree-sitter-siasun`. Both use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
+The bundled parsers come from `tree-sitter-siasun` revision `d028a51e2964f324ee7cfe4e2333a9be8af7c126` under `../treesitter4robotcode/vendors/tree-sitter-siasun`. The RC4, RC5, job and SPF+ grammars use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
 
-Only maintainers updating the grammars need that checkout and Clang with WebAssembly support and LLD. Run `npm run build:parsers` from this folder. The script uses the generated C sources and was tested with Clang 19. Set `CLANG` to choose another executable. Update the revision above, verify the fixtures and snippets, and review both WASM files before committing a grammar change.
+Only maintainers updating the grammars need that checkout and Clang with WebAssembly support and LLD. Run `npm run build:parsers` from this folder. The script uses the generated C sources and was tested with Clang 19. Set `CLANG` to choose another executable. Update the revision above, verify the fixtures and snippets, and review all four WASM files before committing a grammar change.
 
 ## Publish to Visual Studio Marketplace
 

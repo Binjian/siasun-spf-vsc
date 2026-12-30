@@ -2,7 +2,7 @@
 
 **简体中文** | [English](#english)
 
-使用 **新松 SPF 编程助手**，在桌面版 VS Code 中编写新松（SIASUN）RC4 和 RC5 机器人程序。扩展内置语言服务器和两套语法解析器，支持离线语法检查、指令补全、悬停帮助、标签跳转和代码格式化。这些功能在受限模式下也能使用。
+使用 **新松 SPF 编程助手**，在桌面版 VS Code 中编写新松（SIASUN）RC4 和 RC5 机器人程序。扩展内置语言服务器和四套语法解析器，支持离线语法检查、指令补全、悬停帮助、标签跳转和原生代码格式化。这些功能在受限模式下也能使用。
 
 AI 功能默认关闭。连接兼容的 `llm-backend` 服务后，可以查询指令用法、生成程序草稿或分析现有源码。
 
@@ -75,7 +75,9 @@ END
 
 “问题”面板会显示语法错误。语法解析成功后，扩展还会检查标签是否重复定义，以及每个跳转目标是否都有对应的标签。
 
-- 对于从控制器导出的作业文件，扩展只检查 `#INST` 和 `#PARAM` 之间的指令段，不检查元数据、示教点或外部作业。
+- 扩展按选定的 RC4 或 RC5 语法解析 `#INST` 段。对于可识别的完整作业，还会检查 `#PARAM` 中重复、缺失或未使用的示教点、轴数和坐标系格式。在点位上按 **F12** 可跳转到定义，按 **F2** 可修改当前作业中的点位编号。对直接 `CALL` 目标按 **F12** 可查找工作区内的作业。
+- 新建 `.spfplus` 或 `.spf+` 文件可使用独立的 SPF+ 模式，支持常量、别名、过程和结构化循环。原生 SPF 格式化和方言转换不会改写 SPF+ 源码。
+- 在受信任的工作区中，可通过 **Compile SPF+ to New Editor** 选择 RC4 或 RC5，并将生成的主程序或过程打开到新的编辑器。**Check Full Job and Controller Profile** 可执行完整作业和控制器配置检查。这两条命令要求安装支持 SPF+ 的 `tree-sitter-siasun` Python 包。用 `siasunSpf.pythonPath` 指定解释器，用 `siasunSpf.scratchRegisters` 显式预留临时 I 寄存器。请参阅下方 [SPF+ 示例](#spf-authoring)。
 - RC5 程序须以 `NOP` 开头、以 `END` 结尾，中间不能留空行。普通运动指令和特定应用的运动指令使用不同的语法。RC4 还支持检查程序片段。
 - 每个文件最多显示 100 条问题。文件长度超过 100 万个 UTF-16 代码单元时，扩展会跳过本地分析。解析超时会显示警告。
 
@@ -167,7 +169,7 @@ VS Code 使用 SecretStorage 按服务地址分别保存凭据。切换服务器
 
 ## 在 Emacs 和 Neovim 中使用
 
-独立语言服务器 `siasun-spf-lsp` 通过标准输入输出为两款编辑器提供相同的离线语言功能，只需安装一次。Linux x86-64 压缩包包含运行时、两套解析器、编辑器配置和示例。AI 命令仅在 VS Code 中可用。
+独立语言服务器 `siasun-spf-lsp` 通过标准输入输出为两款编辑器提供相同的离线语言功能，只需安装一次。Linux x86-64 压缩包包含运行时、四套解析器、编辑器配置和示例。AI 和 Python 命令仅在 VS Code 中可用。
 
 - [配置 Emacs 和 Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/emacs.md)
 - [配置 Neovim 内置 LSP 客户端](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/neovim.md)
@@ -255,9 +257,33 @@ If an instruction is unsupported, syntax is invalid or labels are duplicate or u
 
 ### Local checks
 
-The Problems panel shows syntax errors and, after successful parsing, duplicate or unresolved labels. For exported jobs, checks cover the instruction section from `#INST` up to `#PARAM`. Metadata, taught positions and external jobs are outside this check. The RC5 grammar expects `NOP` through `END` without internal blank lines. Its ordinary motion and application-specific motion forms differ. The more permissive RC4 grammar also accepts fragments.
+The Problems panel shows syntax errors and, after successful parsing, duplicate or unresolved labels. The RC5 grammar expects `NOP` through `END` without internal blank lines. RC4 also accepts fragments. The native parsers now include RC4 byte logic and `ARCC`, RC5 `SETP` and root-pass recording, and `FDSL` and `SPRJ` for both dialects.
+
+The editor checks the selected native dialect inside `#INST`. When the job envelope parses, it also checks missing, duplicate and unused taught points, axis counts and frame-pair syntax. On a direct position, press **F12** to find the definition, **Shift+F12** to list references or **F2** to change the index in this job. Renaming requires one definition, an unused target and no indirect reference in the same bank. A global `PR` rename affects only the current document. **F12** on a direct `CALL` lists matching workspace jobs. Standalone clients can navigate to open jobs.
+
+Legacy exports with unrecognized metadata retain instruction-only editing. For strict checks use **Check Full Job and Controller Profile**. This command also checks register bounds, units and inventories supplied in `siasunSpf.profiles.rc4` or `siasunSpf.profiles.rc5`. Each entry accepts the parser's `ControllerProfile` fields and an optional `frames` object such as `{"TF":[1],"UF":[0]}`. Results in Problems are cleared on edits.
 
 Set `siasunSpf.diagnostics` to `false` to disable Problems entries. Local analysis skips files above one million UTF-16 units and reports a warning if parsing times out. Up to 100 issues appear per file.
+
+### SPF+ authoring
+
+Open a `.spfplus` or `.spf+` file to use the **SIASUN SPF+** language mode. The editor provides highlighting, diagnostics, snippets and navigation for aliases, constants, procedure calls and parameters. It leaves the source out of automatic native formatting and conversion. For example, save the following as `counter.spfplus`.
+
+```text
+CONST BATCH = 3
+ALIAS count = I[1]
+PROC bump(dst)
+    dst += 1
+ENDPROC
+count = 0
+REPEAT BATCH
+    CALL bump(count)
+ENDREPEAT
+```
+
+**Compile SPF+ to New Editor** and **Check Full Job and Controller Profile** run only on explicit request in a trusted workspace. Install the [parser's Python binding](https://gitlab.com/siasunx1/tree-sitter-siasun) from revision `d028a51` or a compatible build in a Python 3.12+ virtual environment. In the parent checkout, run `python -m pip install ./vendors/treesitter4robotcode/vendors/tree-sitter-siasun` from the repository root. Set `siasunSpf.pythonPath` to the environment's interpreter. The extension runs it in isolated mode and sends the active document through standard input.
+
+For the example, reserve a free integer register in `siasunSpf.scratchRegisters`, such as `[80]` if I80 is unused by the project. The default is empty. Choose RC4 or RC5, then select the main program or a generated procedure. Each selection opens in an untitled editor. Run the command again to open another job. Supply any external job names through the selected profile's `jobs` inventory. Check the generated names, taught positions and register allocation before use. These commands never execute programs or contact a controller.
 
 ### Formatting
 
@@ -386,7 +412,7 @@ covers the API contract and release checks.
 
 The standalone `siasun-spf-lsp` executable provides the same offline language
 features over stdio. One installation serves both editors. The Linux x86-64
-archive includes the runtime, both parsers, editor configurations and examples.
+archive includes the runtime, four parsers, editor configurations and examples.
 The optional AI commands remain in VS Code.
 
 - [Install with Emacs and Eglot](https://github.com/Binjian/siasun-spf-vsc/blob/master/docs/emacs.md)

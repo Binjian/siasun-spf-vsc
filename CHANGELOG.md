@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Refresh the RC4 and RC5 grammars and add completions for byte operations, arc motion, point configuration, root-pass recording and fastening.
+- Navigate to taught points and called jobs. Rename a position index within a single job and inspect point and axis warnings.
+- Edit `.spfplus` and `.spf+` sources with a dedicated parser, highlighting, snippets and symbol navigation.
+- Use the optional Python binding in a trusted workspace to check complete jobs against a profile and generate RC4 or RC5 programs from SPF+.
+
 ## 0.5.0
 
 - Get operand suggestions and signature help as you type. Complete points, registers, ports, frames, jump targets and job names. VS Code finds `CALL` candidates in the current workspace folder. Standalone clients use open SPF documents.
