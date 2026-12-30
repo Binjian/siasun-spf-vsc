@@ -33,10 +33,14 @@ try {
     const { name, version } = require('../package.json');
     const cli = process.env.CODE_CLI || (fs.existsSync('/usr/share/code/bin/code') ? '/usr/share/code/bin/code' : 'code');
     const location = path.join(tmp, 'installed');
-    const install = spawnSync(cli, [
+    // Windows code.cmd runs the editor's bundled cli.js as Node. Invoke it
+    // directly when supplied so paths with spaces need no shell quoting.
+    const script = cli.endsWith('.js');
+    const install = spawnSync(script ? executable : cli, [
+      ...(script ? [cli] : []),
       '--user-data-dir=' + path.join(tmp, 'installer-profile'), '--extensions-dir=' + location,
       '--install-extension', path.join(project, name + '-' + version + '.vsix'),
-    ], { env, stdio, timeout: 60000 });
+    ], { env: script ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env, stdio, timeout: 60000 });
     if (install.error) throw install.error;
     if (install.status !== 0) throw new Error('VSIX installation failed.');
     const installed = fs.readdirSync(location, { withFileTypes: true })
