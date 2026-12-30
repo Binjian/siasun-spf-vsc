@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
+
+- Complete approved SPF+ library calls and record fields, inspect signatures, and locate invalid imports, arguments and destinations.
+- Review a local SDK for RC4 or RC5, check calls using its cached signatures and authorize an offline static or dynamic library trace once per run.
 
 - Enable `siasunSpf.guidanceLean` to require a Lean comparison for each generated or repaired block. Review the state count in the diff title or inspect register differences when a check fails.
 

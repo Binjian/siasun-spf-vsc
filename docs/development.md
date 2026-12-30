@@ -33,7 +33,26 @@ body and call diagnostics, trace values, skipped calls, scratch allocation,
 missing permissions and execution limits. Mock command tests always run.
 The desktop and installed VSIX suites check registrations and editor providers.
 
-The last command uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.7.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, all four WASM parsers, both TextMate grammars, the optional Python bridge, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
+For the native library tests, use the parser and compiler from `spf-libraries-v2`
+and Clang in addition to the toolchains above. Build a trusted copy of the
+[typed demo](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-v2).
+From this project with the Python environment active and the demo next to it, run
+
+```sh
+python ../spf-library-demo/typed_demo.py --build-only --build-dir ../typed-sdk
+export SPF_LIBRARY_DEMO_SDK="$(cd ../typed-sdk && pwd)/spf-libraries.toml"
+export SPF_TEST_PYTHON="$(command -v python)"
+npm test
+```
+
+The tests read `program.spfplus` next to the manifest and execute C, C++ and Rust
+code with your account privileges. They cover both linkage modes on RC4 and RC5,
+including completion, diagnostics, execution approval and call traces.
+Set `SPF_GUIDANCE_TEST_PYTHON` as well to check generated SPF+ against the
+inspected signatures. JSON plans use bracketed register names such as `R[1]`
+on both controllers.
+
+`npm run package` uses the VS Code Extension Manager (`vsce`) to compile TypeScript and create `siasun-spf-0.8.0.vsix`. Git ignores the VSIX. Check that the package includes the extension client, the Node.js language server, their runtime dependencies, all four WASM parsers, both TextMate grammars, the Python bridges, licenses and Marketplace readme. Tests and project documentation stay in the checkout.
 
 To develop interactively, open this folder as a workspace and press **F5**. Open both counters in [examples](../examples) and check that the status bar detects each dialect. Use a copy to test switching dialects and undoing the rewrite. Run `npm run watch` while editing TypeScript, then reload the development window after a change.
 
@@ -49,7 +68,7 @@ The first command tests the source build. The second installs the previously bui
 To keep the extension in your regular editor, install the package separately.
 
 ```sh
-code --install-extension ./siasun-spf-0.7.0.vsix
+code --install-extension ./siasun-spf-0.8.0.vsix
 ```
 
 See the [language tooling plan](language-tooling-plan.md) for the client and server responsibilities and release checks. From the backend root, run `uv run pytest --only-siasun-spf-vsc` to verify that the recursive runner also runs the extension's unit suite.
@@ -92,8 +111,8 @@ npm test
 npm run package:lsp
 cd dist
 ./siasun-spf-lsp --version
-sha256sum -c siasun-spf-lsp-0.7.0-linux-x64.tar.gz.sha256
-tar -tzf siasun-spf-lsp-0.7.0-linux-x64.tar.gz
+sha256sum -c siasun-spf-lsp-0.8.0-linux-x64.tar.gz.sha256
+tar -tzf siasun-spf-lsp-0.8.0-linux-x64.tar.gz
 ```
 
 `npm run build:lsp` embeds the compiled server, runtime dependencies, WASM

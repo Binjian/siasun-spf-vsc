@@ -84,6 +84,17 @@ END
 
 要关闭“问题”面板中的 SPF 诊断，请将 `siasunSpf.diagnostics` 设为 `false`。
 
+## 在 SPF+ 中使用 C、C++ 和 Rust 库
+
+在受信任的工作区中，将 `siasunSpf.pythonPath` 指向安装了 `spf-libraries-v2` 版解析器和编译器的 Python 3.12 或更高版本环境。参考[示例 SDK](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-v2)，在示例仓库执行 `python typed_demo.py --build-only --build-dir sdk`，然后打开 `sdk/program.spfplus`。
+
+1. 选择 **Inspect SPF+ Libraries**，指定 RC4 或 RC5、`sdk/spf-libraries.toml` 和静态或动态链接方式。确认后，Clang 会读取头文件。请先核对清单、头文件和本地工具链。
+2. 在 `R[1] = geometry.` 后按 **Ctrl+Space** 查看可用函数。在调用中输入 `$target.` 查看结构体字段。编辑时仅使用当前文档的内存签名。**Check SPF+ Calls Against Inspected Libraries** 使用这些签名和本地解析器检查完整程序。
+3. 选择 **Run SPF+ Libraries Offline** 重新检查 SDK。请核对导入列表和所选文件，确认后仅运行一次。输出面板 **SIASUN SPF+ Libraries** 显示调用位置、结果和最终寄存器。原生程序具有当前用户的系统权限，执行环境不会连接机器人。
+4. **Forget SPF+ Library Signatures** 清除当前文档的签名。切换链接方式、修改 SDK 或更换目标版本后，请重新检查。
+
+使用受约束代码块生成和修复命令时，可以选择将已检查的库签名提供给模型。请在确认窗口中核对要发送给提供方的签名。扩展会在预览差异前，根据本地缓存的签名检查建议代码。生成和修复过程不会执行库函数。
+
 ## 生成和修复选中的代码块（可选）
 
 在受信任的工作区中，将 `siasunSpf.pythonPath` 设为安装了 `siasun-spf-guidance`、`siasun-spf-compiler` 和支持 SPF+ 的 `tree-sitter-siasun` 的 Python 解释器。[安装命令和示例配置](#constrained-block-proposals)见下文。默认的 `siasunSpf.guidanceProvider` 是 `offline`，使用本地规则和 JSON 计划，无需模型或聊天服务。
@@ -301,6 +312,28 @@ ENDREPEAT
 **Compile SPF+ to New Editor** and **Check Full Job and Controller Profile** run only on explicit request in a trusted workspace. Install the [parser's Python binding](https://gitlab.com/siasunx1/tree-sitter-siasun) from revision `d028a51` or a compatible build in a Python 3.12+ virtual environment. In the parent checkout, run `python -m pip install ./vendors/treesitter4robotcode/vendors/tree-sitter-siasun` from the repository root. Set `siasunSpf.pythonPath` to the environment's interpreter. The extension runs it in isolated mode and sends the active document through standard input.
 
 For the example, reserve a free integer register in `siasunSpf.scratchRegisters`, such as `[80]` if I80 is unused by the project. The default is empty. Choose RC4 or RC5, then select the main program or a generated procedure. Each selection opens in an untitled editor. Run the command again to open another job. Supply any external job names through the selected profile's `jobs` inventory. Check the generated names, taught positions and register allocation before use. These commands never execute programs or contact a controller.
+
+### Precompiled C, C++ and Rust libraries
+
+Opening or editing SPF+ uses the bundled parser. A trusted workspace and an explicit command are required to inspect headers or execute a program. Set `siasunSpf.pythonPath` to Python 3.12+ with the [parser](https://gitlab.com/siasunx1/tree-sitter-siasun/-/tree/spf-libraries-v2) and [compiler](https://gitlab.com/siasunx1/siasun-spf-compiler/-/tree/spf-libraries-v2) from `spf-libraries-v2`. Install the matching SDK toolchain described in the [demo](https://gitlab.com/siasunx1/spf-library-demo/-/tree/spf-libraries-v2).
+
+From that demo directory, run `python typed_demo.py --build-only --build-dir sdk` and open `sdk/program.spfplus`. The following excerpt uses the C library.
+
+```text
+IMPORT LIBRARY geometry
+R[1] = geometry.c_gain(1.25, TRUE)
+$target = geometry.c_shift({x: -0.5, y: 3.25}, R[1])
+R[2] = geometry.c_total([$target.x, $target.y, $target.x])
+```
+
+1. **Inspect SPF+ Libraries** asks for RC4 or RC5, a manifest such as `sdk/spf-libraries.toml`, and static or dynamic linkage. Review the files before allowing Clang to parse all declared SDK headers. The output lists the signatures. You can inspect an unfinished buffer to get completion while fixing the source.
+2. Type `geometry.` on the right of an assignment for functions compatible with that destination. Use **Ctrl+Space** for imported calls, hover for parameter types, and try `$target.` inside a library call for fields. Local diagnostics flag unknown imports, arity, register banks, record fields, array lengths and handle ownership. **Check SPF+ Calls Against Inspected Libraries** invokes the local SPF+ parser on the current buffer with the cached signatures and selected profile, without reading the SDK again.
+3. **Run SPF+ Libraries Offline** always starts a new inspection. Review the exact imports and SDK files before choosing **Run Once**. The extension checks the source, settings and direct SDK files against the reviewed snapshot. The **SIASUN SPF+ Libraries** output lists the reached calls, their source lines, arguments and results, and the final registers. Managed pointers appear as `<handle>`. Runs allow up to 64 library calls. A library approval never authorizes inline HOST blocks.
+4. **Forget SPF+ Library Signatures** clears the document's in-memory catalog. Closing the document, changing SPF settings or observed SDK file changes also invalidate the catalog. Inspect again after changing SDKs, transitive dependencies, toolchains, linkage or dialect. Ordinary edits do not start Python or Clang.
+
+Only run trusted libraries. Native code can access files, launch processes and use the network with your account privileges. The offline VM simulates robot operations. A matching header cannot establish that an arbitrary binary implements the declared ABI.
+
+When generating or repairing a constrained block, choose which inspected library names to include. Review the inert signature data in the confirmation dialog before sharing it with the configured provider. The extension checks the proposed source against the local signatures before offering a diff. Guidance never executes library functions.
 
 ### Embedded host functions
 
