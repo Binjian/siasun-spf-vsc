@@ -114,6 +114,15 @@ exports.run = async function run() {
   await execute('siasunSpf.selectDialect', 'rc5');
   assert.equal(text(modernJob), rc5, 'An immediate switch back restores the original named target');
   await checkProviders(modernJob.uri, /P\[1\]/, '"ready"');
+  const jump = new vscode.Position(2, 7);
+  const refs = await execute('vscode.executeReferenceProvider', modernJob.uri, jump);
+  assert.deepEqual(refs.map(ref => ref.range.start.line).sort(), [2, 3]);
+  const rename = await execute('vscode.executeDocumentRenameProvider', modernJob.uri, jump, 'repeat');
+  assert.equal(rename.size, 1);
+  assert.ok(await vscode.workspace.applyEdit(rename));
+  await expectText(modernJob, rc5.replaceAll('"ready"', '"repeat"'));
+  await execute('undo');
+  await expectText(modernJob, rc5);
   const shared = await openJob('shared.SPF', '  NOP\nEND');
   await expectText(shared.document, 'NOP\nEND');
   await replace(shared, rc4);

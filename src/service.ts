@@ -6,6 +6,7 @@ import {
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type { Analysis, createAnalyzer, Span } from './analysis';
 import { catalog, Dialect, snippetExample } from './catalog';
+import { prepareRename, references, renameLabel } from './labels';
 
 type Analyzer = Awaited<ReturnType<typeof createAnalyzer>>;
 
@@ -85,6 +86,18 @@ export class SpfDocument {
     if (!target) return [];
     return labels.filter(label => label.definition && label.name === target.name)
       .map(label => Location.create(this.doc.uri, this.range(label)));
+  }
+
+  references(position: Position, includeDeclaration: boolean) {
+    return references(this.doc, this.analysis, position, includeDeclaration);
+  }
+
+  prepareRename(position: Position) {
+    return prepareRename(this.doc, this.analysis, position, this.dialect);
+  }
+
+  rename(position: Position, newName: string, versioned: boolean) {
+    return renameLabel(this.doc, this.analysis, position, this.dialect, newName, this.analyzer, versioned);
   }
 
   symbols(): DocumentSymbol[] {

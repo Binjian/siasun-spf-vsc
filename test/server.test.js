@@ -56,9 +56,14 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   }
   rpc.listen();
   const { capabilities } = await rpc.sendRequest('initialize', {
-    processId: process.pid, rootUri: null, capabilities: { workspace: { configuration: true } },
+    processId: process.pid, rootUri: null, capabilities: {
+      workspace: { configuration: true, workspaceEdit: { documentChanges: true } },
+      textDocument: { rename: { prepareSupport: true } },
+    },
   });
   assert.equal(capabilities.textDocumentSync.change, TextDocumentSyncKind.Incremental);
+  assert.equal(capabilities.referencesProvider, true);
+  assert.equal(capabilities.renameProvider.prepareProvider, true);
   for (const feature of ['completion', 'hover', 'definition', 'documentSymbol', 'documentFormatting', 'documentRangeFormatting']) {
     assert.ok(capabilities[feature + 'Provider'], feature);
   }
@@ -97,6 +102,13 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.deepEqual(await updated, { uri: modern, version: 2, diagnostics: [] });
   const locations = await request('definition', { position: { line: 3, character: 7 } });
   assert.equal(locations[0].range.start.line, 4);
+  const position = { line: 3, character: 7 };
+  const jumps = await request('references', { position, context: { includeDeclaration: false } });
+  assert.deepEqual(jumps.map(l => l.range.start.line), [3]);
+  assert.equal((await request('prepareRename', { position })).placeholder, 'a🤖');
+  const edit = await request('rename', { position, newName: 'loop' });
+  assert.deepEqual(edit.documentChanges[0].textDocument, { uri: modern, version: 2 });
+  assert.deepEqual(edit.documentChanges[0].edits.map(e => e.newText), ['loop', 'loop']);
 
   settings.get(legacy).diagnostics = false;
   const cleared = nextIssues(legacy);

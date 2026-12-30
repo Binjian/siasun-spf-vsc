@@ -10,9 +10,11 @@ const documents = new TextDocuments(TextDocument);
 let analyzer: Awaited<ReturnType<typeof createAnalyzer>>;
 let canConfigure = false;
 let snippets = false;
+let versionedEdits = false;
 
 connection.onInitialize(async ({ capabilities }) => {
   canConfigure = capabilities.workspace?.configuration === true;
+  versionedEdits = capabilities.workspace?.workspaceEdit?.documentChanges === true;
   snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
   analyzer = await createAnalyzer();
   return {
@@ -21,6 +23,8 @@ connection.onInitialize(async ({ capabilities }) => {
       completionProvider: {},
       hoverProvider: true,
       definitionProvider: true,
+      referencesProvider: true,
+      renameProvider: capabilities.textDocument?.rename?.prepareSupport ? { prepareProvider: true } : true,
       documentSymbolProvider: true,
       documentFormattingProvider: true,
       documentRangeFormattingProvider: true,
@@ -101,6 +105,12 @@ connection.onHover(({ textDocument, position }) =>
   withDocument(textDocument.uri, service => service.hover(position)));
 connection.onDefinition(({ textDocument, position }) =>
   withDocument(textDocument.uri, service => service.definitions(position)));
+connection.onReferences(({ textDocument, position, context }) =>
+  withDocument(textDocument.uri, service => service.references(position, context.includeDeclaration)));
+connection.onPrepareRename(({ textDocument, position }) =>
+  withDocument(textDocument.uri, service => service.prepareRename(position)));
+connection.onRenameRequest(({ textDocument, position, newName }) =>
+  withDocument(textDocument.uri, service => service.rename(position, newName, versionedEdits)));
 connection.onDocumentSymbol(({ textDocument }) =>
   withDocument(textDocument.uri, service => service.symbols()));
 connection.onDocumentFormatting(({ textDocument, options }) =>
