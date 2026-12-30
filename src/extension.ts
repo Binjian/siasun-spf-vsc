@@ -11,6 +11,7 @@ import { registerSidebar } from './sidebar';
 import { plusId } from './plus';
 import { registerChecks } from './checks';
 import { registerGuidance } from './guidance';
+import { registerHostCommands } from './hostCommands';
 
 const language = 'siasun-spf';
 type Document = vscode.TextDocument;
@@ -359,6 +360,7 @@ export async function activate(context: vscode.ExtensionContext) {
     };
   }
   const checks = registerChecks(context, dialect, openProgram);
+  registerHostCommands(vscode, context);
   registerGuidance(vscode, context, dialect, (doc, target, candidate) => lsp.sendRequest('siasunSpf/guidanceInfo', {
     uri: doc.uri.toString(), version: doc.version, dialect: target, candidate,
   }));

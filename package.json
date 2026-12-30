@@ -152,6 +152,18 @@
         "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
       },
       {
+        "command": "siasunSpf.inspectHosts",
+        "title": "Inspect SPF+ Hosts",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
+        "command": "siasunSpf.runHosts",
+        "title": "Run SPF+ Hosts Offline",
+        "category": "SIASUN SPF",
+        "enablement": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+      },
+      {
         "command": "siasunSpf.checkJob",
         "title": "Check Full Job and Controller Profile",
         "category": "SIASUN SPF",
@@ -236,6 +248,14 @@
       ],
       "commandPalette": [
         {
+          "command": "siasunSpf.inspectHosts",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
+          "command": "siasunSpf.runHosts",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted"
+        },
+        {
           "command": "siasunSpf.applyGuidance",
           "when": "isWorkspaceTrusted && resourceScheme == siasun-spf-guidance"
         },
@@ -245,6 +265,16 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "siasunSpf.inspectHosts",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
+          "group": "siasunSpf@6"
+        },
+        {
+          "command": "siasunSpf.runHosts",
+          "when": "editorLangId == siasun-spf-plus && isWorkspaceTrusted",
+          "group": "siasunSpf@7"
+        },
         {
           "command": "siasunSpf.generateBlock",
           "when": "isWorkspaceTrusted && (editorLangId == siasun-spf || editorLangId == siasun-spf-plus)",
@@ -296,7 +326,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Python with tree-sitter-siasun for profile checks and SPF+ compilation. Block proposals also require siasun-spf-guidance. Defaults to python on Windows and python3 elsewhere."
+          "description": "Python with tree-sitter-siasun for profile checks and SPF+ compilation. Host inspection and execution also require siasun-spf-compiler. Block proposals require siasun-spf-guidance. Defaults to python on Windows and python3 elsewhere."
         },
         "siasunSpf.guidanceProvider": {
           "type": "string",

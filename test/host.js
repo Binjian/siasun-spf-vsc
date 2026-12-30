@@ -50,6 +50,73 @@ async function checkProviders(uri, snippet, label) {
   assert.deepEqual(outline.map(symbol => symbol.name), [label]);
 }
 
+async function checkHostProviders(folder, config) {
+  const guests = [
+    ['PYTHON', 'return x + y  # 🤖', 'elif'],
+    ['RUST', 'let z = x + y; z', 'let'],
+    ['C', 'return x + y;', 'sizeof'],
+    ['CPP', 'auto z = x + y; return z;', 'constexpr'],
+    ['C++', 'return static_cast<int>(x + y);', 'static_cast'],
+  ];
+  for (const dialect of ['rc4', 'rc5']) {
+    await config.update('dialect', dialect, target);
+    const uri = vscode.Uri.file(path.join(folder, 'hosts-' + dialect + '.spfplus'));
+    const lines = guests.flatMap(([tag, body], i) => [
+      'HOST ' + tag + ' sum' + i + '(x: INT, y: INT) -> INT',
+      '    ' + body, 'ENDHOST',
+      (dialect === 'rc4' ? 'I1' : 'I[1]') + ' = sum' + i + '(1, 2)',
+    ]);
+    const source = lines.join('\r\n') + '\r\n';
+    // Wait for a real diagnostic and its removal to synchronize with the LSP.
+    fs.writeFileSync(uri.fsPath, source.replace('sum0(1, 2)', 'sum0(1)'));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    assert.equal(doc.languageId, 'siasun-spf-plus');
+    const editor = await vscode.window.showTextDocument(doc, { preview: false });
+    const [arity] = await expectDiagnostics(doc, 'SPF+');
+    assert.match(arity.message, /Expected 2 arguments for HOST sum0/);
+    assert.equal(doc.getText(arity.range), 'sum0');
+    await replace(editor, source);
+    await expectDiagnostics(doc);
+    const version = doc.version;
+    const outline = await execute('vscode.executeDocumentSymbolProvider', uri);
+    const complete = async position => {
+      const { items } = await execute('vscode.executeCompletionItemProvider', uri, position);
+      return new Map(items.map(item => [item.label.label ?? item.label, item]));
+    };
+    const snippets = await complete(new vscode.Position(lines.length, 0));
+    for (const label of ['HOST PYTHON', 'HOST RUST', 'HOST C', 'HOST CPP']) {
+      assert.match(snippets.get(label).insertText.value, /-> INT[\s\S]+ENDHOST/);
+    }
+    for (const [i, [, , keyword]] of guests.entries()) {
+      const header = 4 * i;
+      const name = 'sum' + i;
+      const line = header + 3;
+      const prefix = lines[line].indexOf(name);
+      const call = new vscode.Position(line, prefix + 1);
+      assert.ok(outline.some(symbol => symbol.name === name && symbol.kind === vscode.SymbolKind.Function));
+      const definitions = await execute('vscode.executeDefinitionProvider', uri, call);
+      assert.equal((definitions[0].range ?? definitions[0].targetRange).start.line, header);
+      const refs = await execute('vscode.executeReferenceProvider', uri, call);
+      assert.deepEqual(refs.map(ref => ref.range.start.line).sort((a, b) => a - b), [header, line]);
+      const hovers = await execute('vscode.executeHoverProvider', uri, call);
+      assert.ok(hovers.some(hover => hover.contents.some(c => (c.value ?? c).includes(name))));
+      const hints = await execute('vscode.executeSignatureHelpProvider', uri,
+        new vscode.Position(line, lines[line].indexOf(', ') + 2));
+      assert.equal(hints.signatures[0].label, lines[header]);
+      assert.equal(hints.activeParameter, 1);
+      const calls = await complete(new vscode.Position(line, prefix));
+      assert.equal(calls.get(name).kind, vscode.CompletionItemKind.Function);
+      const guest = await complete(new vscode.Position(header + 1, 4));
+      assert.ok(guest.has(keyword) && guest.has('x') && guest.has('y'), lines[header]);
+      assert.ok(!guest.has('CALL') && !guest.has('MOVJ'), lines[header]);
+    }
+    const edits = await execute('vscode.executeFormatDocumentProvider', uri, { tabSize: 4, insertSpaces: true });
+    assert.ok(!edits?.length);
+    assert.equal(doc.version, version);
+    assert.equal(doc.getText(), source);
+  }
+}
+
 async function applyFormat(doc, options, range) {
   const edits = range
     ? await execute('vscode.executeFormatRangeProvider', doc.uri, range, options)
@@ -329,10 +396,14 @@ exports.run = async function run() {
   const alias = await execute('vscode.executeDefinitionProvider', plusFile, new vscode.Position(2, 5));
   assert.equal((alias[0].range ?? alias[0].targetRange).start.line, 0);
   assert.equal(plus.getText(), authoring);
-  assert.ok((await vscode.commands.getCommands()).includes('siasunSpf.compilePlus'));
+  const commands = await vscode.commands.getCommands();
+  for (const id of ['siasunSpf.compilePlus', 'siasunSpf.inspectHosts', 'siasunSpf.runHosts']) {
+    assert.ok(commands.includes(id), id);
+  }
   const taught = await openJob('taught.spf', '#JOB\n#INST\nNOP\nMOVJ P[1] V=20 ACC=30 FINE\nEND\n#PARAM\nP1=0');
   await expectText(taught.document, '#JOB\n#INST\nNOP\nMOVJ P[1] V = 20 ACC = 30 FINE\nEND\n#PARAM\nP1=0');
   const point = await execute('vscode.executeDefinitionProvider', taught.document.uri, new vscode.Position(3, 6));
   assert.equal((point[0].range ?? point[0].targetRange).start.line, 6);
+  await checkHostProviders(folder, config);
   fs.writeFileSync(path.join(root, 'passed'), '');
 };
