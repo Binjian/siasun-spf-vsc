@@ -21,6 +21,41 @@ export interface HostRequest extends Omit<Request, 'mode'> {
   mode: 'inspect-hosts' | 'run-hosts';
   allow?: string[];
 }
+export interface LibraryType {
+  kind: string;
+  name: string;
+  fields: [string, string][];
+  length: number;
+}
+export interface LibraryAPI {
+  parameters: string[];
+  input_types: LibraryType[];
+  result_type: LibraryType | null;
+}
+export type LibraryCatalog = Record<string, {
+  language: string;
+  link: 'static' | 'dynamic';
+  functions: Record<string, LibraryAPI>;
+}>;
+export interface LibraryRequest extends Omit<HostRequest, 'mode'> {
+  mode: 'inspect-libraries' | 'run-libraries' | 'check-libraries';
+  manifest?: string;
+  link?: 'static' | 'dynamic';
+  libraries?: LibraryCatalog;
+  fingerprint?: string;
+}
+export interface LibraryReport {
+  libraries?: LibraryCatalog;
+  imports?: string[];
+  files?: string[];
+  fingerprint?: string;
+  error?: string;
+  line?: number;
+  column?: number;
+  registers?: Record<string, number>;
+  steps?: number;
+  trace?: { name: string; line: number; destination: string; arguments: unknown[]; result: unknown }[];
+}
 interface HostCall {
   name: string;
   line: number;
@@ -96,10 +131,10 @@ export function leanSummary(report?: LeanReport): string {
 // Use only fixed entry points. Project paths, prompts and source never
 // enter the command line or Python module search path.
 function runPython<T>(python: string, request: object, guidance: boolean, signal?: AbortSignal,
-  timeout = guidance ? 180000 : 15000): Promise<T> {
+  timeout = guidance ? 180000 : 15000, script: 'editor_tools.py' | 'library_tools.py' = 'editor_tools.py'): Promise<T> {
   const executable = python || (process.platform === 'win32' ? 'python' : 'python3');
   return new Promise((resolve, reject) => {
-    const entry = guidance ? ['-m', 'siasun_spf_guidance'] : [path.resolve(__dirname, '../scripts/editor_tools.py')];
+    const entry = guidance ? ['-m', 'siasun_spf_guidance'] : [path.resolve(__dirname, '../scripts', script)];
     const child = execFile(executable, ['-I', '-X', 'utf8', ...entry],
       { cwd: __dirname, encoding: 'utf8', timeout,
         maxBuffer: 8 * 1024 * 1024, windowsHide: true, signal },
@@ -133,6 +168,11 @@ export function runEditorTool(python: string, request: Request): Promise<Result>
 export function runHostTool(python: string, request: HostRequest, signal?: AbortSignal): Promise<HostReport | ToolError> {
   if (request.source.length > maxLength) return Promise.reject(new Error('Program exceeds the analysis size limit.'));
   return runPython(python, request, false, signal, request.mode === 'run-hosts' ? 180000 : 15000);
+}
+
+export function runLibraryTool(python: string, request: LibraryRequest, signal?: AbortSignal): Promise<LibraryReport> {
+  if (request.source.length > maxLength) return Promise.reject(new Error('Program exceeds the analysis size limit.'));
+  return runPython(python, request, false, signal, request.mode === 'check-libraries' ? 15000 : 180000, 'library_tools.py');
 }
 
 export async function runGuidanceTool(python: string, request: object, signal: AbortSignal) {
