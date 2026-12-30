@@ -111,7 +111,13 @@
       {
         "language": "siasun-spf-plus",
         "scopeName": "source.siasun-spf-plus",
-        "path": "./syntaxes/plus.tmLanguage.json"
+        "path": "./syntaxes/plus.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.python.siasun-spf-plus": "python",
+          "meta.embedded.block.rust.siasun-spf-plus": "rust",
+          "meta.embedded.block.c.siasun-spf-plus": "c",
+          "meta.embedded.block.cpp.siasun-spf-plus": "cpp"
+        }
       },
       {
         "language": "siasun-spf",

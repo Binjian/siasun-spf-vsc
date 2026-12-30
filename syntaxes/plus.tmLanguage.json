@@ -1,10 +1,68 @@
 {
   "name": "SIASUN SPF+",
   "scopeName": "source.siasun-spf-plus",
+  "repository": {
+    "signature": {
+      "patterns": [
+        { "name": "comment.line.siasun-spf-plus", "match": "(?://|;).*$" },
+        { "name": "variable.parameter.siasun-spf-plus", "match": "\\b[A-Za-z_]\\w*(?=\\s*:)" },
+        { "name": "storage.type.siasun-spf-plus", "match": "\\bINT\\b" },
+        { "name": "keyword.operator.siasun-spf-plus", "match": "->|:" }
+      ]
+    }
+  },
   "patterns": [
+    {
+      "begin": "^[ \\t]*(HOST)[ \\t]+(PYTHON)[ \\t]+([A-Za-z_]\\w*)(.*)$",
+      "beginCaptures": {
+        "1": { "name": "storage.type.siasun-spf-plus" },
+        "2": { "name": "support.type.siasun-spf-plus" },
+        "3": { "name": "entity.name.function.siasun-spf-plus" },
+        "4": { "patterns": [{ "include": "#signature" }] }
+      },
+      "while": "^(?!ENDHOST\\b)",
+      "contentName": "meta.embedded.block.python.siasun-spf-plus",
+      "patterns": [{ "include": "source.python" }]
+    },
+    {
+      "begin": "^[ \\t]*(HOST)[ \\t]+(RUST)[ \\t]+([A-Za-z_]\\w*)(.*)$",
+      "beginCaptures": {
+        "1": { "name": "storage.type.siasun-spf-plus" },
+        "2": { "name": "support.type.siasun-spf-plus" },
+        "3": { "name": "entity.name.function.siasun-spf-plus" },
+        "4": { "patterns": [{ "include": "#signature" }] }
+      },
+      "while": "^(?!ENDHOST\\b)",
+      "contentName": "meta.embedded.block.rust.siasun-spf-plus",
+      "patterns": [{ "include": "source.rust" }]
+    },
+    {
+      "begin": "^[ \\t]*(HOST)[ \\t]+(CPP|C\\+\\+)[ \\t]+([A-Za-z_]\\w*)(.*)$",
+      "beginCaptures": {
+        "1": { "name": "storage.type.siasun-spf-plus" },
+        "2": { "name": "support.type.siasun-spf-plus" },
+        "3": { "name": "entity.name.function.siasun-spf-plus" },
+        "4": { "patterns": [{ "include": "#signature" }] }
+      },
+      "while": "^(?!ENDHOST\\b)",
+      "contentName": "meta.embedded.block.cpp.siasun-spf-plus",
+      "patterns": [{ "include": "source.cpp" }]
+    },
+    {
+      "begin": "^[ \\t]*(HOST)[ \\t]+(C)[ \\t]+([A-Za-z_]\\w*)(.*)$",
+      "beginCaptures": {
+        "1": { "name": "storage.type.siasun-spf-plus" },
+        "2": { "name": "support.type.siasun-spf-plus" },
+        "3": { "name": "entity.name.function.siasun-spf-plus" },
+        "4": { "patterns": [{ "include": "#signature" }] }
+      },
+      "while": "^(?!ENDHOST\\b)",
+      "contentName": "meta.embedded.block.c.siasun-spf-plus",
+      "patterns": [{ "include": "source.c" }]
+    },
     { "name": "comment.line.siasun-spf-plus", "match": "(?://|;).*$" },
     { "name": "string.quoted.double.siasun-spf-plus", "begin": "\"", "end": "\"" },
-    { "name": "storage.type.siasun-spf-plus", "match": "\\b(?:ALIAS|CONST|PROC)\\b" },
+    { "name": "storage.type.siasun-spf-plus", "match": "\\b(?:ALIAS|CONST|PROC|HOST|ENDHOST)\\b" },
     { "name": "keyword.control.siasun-spf-plus", "match": "\\b(?:CALL|ENDPROC|RETURN|REPEAT|ENDREPEAT|IF|ELSEIF|ELSE|ENDIF|WHILE|ENDWHILE|FOR|TO|STEP|ENDFOR|BREAK|CONTINUE|LABEL|GOTO)\\b" },
     { "name": "support.function.siasun-spf-plus", "match": "\\b(?:MOVJ|MOVL|OUT|WAIT|DELAY)\\b" },
     { "name": "constant.language.siasun-spf-plus", "match": "\\b(?:ON|OFF|TRUE|FALSE)\\b" },

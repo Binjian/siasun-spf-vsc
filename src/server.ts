@@ -26,7 +26,7 @@ connection.onInitialize(async ({ capabilities, initializationOptions }) => {
     capabilities: {
       textDocumentSync: { openClose: true, change: TextDocumentSyncKind.Incremental },
       completionProvider: { triggerCharacters: [' ', '[', '#', '=', '"'] },
-      signatureHelpProvider: { triggerCharacters: [' ', '='] },
+    signatureHelpProvider: { triggerCharacters: [' ', '=', '(', ','] },
       hoverProvider: true,
       definitionProvider: true,
       referencesProvider: true,

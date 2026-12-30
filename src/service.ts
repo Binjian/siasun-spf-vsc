@@ -8,10 +8,18 @@ import type { Analysis, createAnalyzer, Span } from './analysis';
 import { catalog, Dialect, snippetExample } from './catalog';
 import { operandCompletions, signatureHelp } from './intellisense';
 import { prepareRename, references, renameLabel } from './labels';
-import { plusCatalog, plusId } from './plus';
+import { guestKeywords, plusCatalog, plusId } from './plus';
 import { canRenamePoint, pointSlot, related, renamePoint, siteAt } from './symbols';
 
 type Analyzer = Awaited<ReturnType<typeof createAnalyzer>>;
+
+// HOST calls may only supply the entire RHS of a plain assignment. Match an
+// unfinished call too, while the parser is still recovering at the cursor.
+function hostExpression(prefix: string) {
+  const match = /^\s*(?:IF\s[^:;]+:\s*)?(I\[\d+\]|[a-zA-Z_]\w*)\s*=(?!=)\s*(.*)$/.exec(prefix);
+  if (!match || /^(?:B|R|PR?)\d+$/.test(match[1])) return undefined;
+  return match[2];
+}
 
 // A service follows the live TextDocument. Replacing it on a dialect change
 // invalidates the cached analysis even when the document version is unchanged.
@@ -61,7 +69,24 @@ export class SpfDocument {
   }
 
   signatureHelp(position: Position) {
-    if (this.plus) return null;
+    if (this.plus) {
+      if (this.ignored(this.doc.offsetAt(position))) return null;
+      const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
+      if (/\/\/|;/.test(prefix)) return null;
+      const match = /^(\w+)\s*\((.*)$/.exec(hostExpression(prefix) ?? '');
+      if (!match) return null;
+      const host = this.analysis.hosts?.find(item => item.name === match[1]);
+      if (!host) return null;
+      let depth = 0;
+      let activeParameter = 0;
+      for (const char of match[2]) {
+        if (char === '(') depth++;
+        if (char === ')' && --depth < 0) return null;
+        if (char === ',' && depth === 0) activeParameter++;
+      }
+      const parameters = host.parameters.map(param => ({ label: param.label }));
+      return { signatures: [{ label: host.signature, parameters }], activeSignature: 0, activeParameter };
+    }
     return signatureHelp(this.doc.getText(), this.doc.offsetAt(position), this.dialect, this.analysis);
   }
 
@@ -69,15 +94,41 @@ export class SpfDocument {
     const prefix = this.doc.getText(Range.create(Position.create(position.line, 0), position));
     const offset = this.doc.offsetAt(position);
     if (this.plus) {
+      const guest = this.analysis.hosts?.find(item => item.start <= offset && offset < item.end);
+      if (guest) {
+        if (guest.language === 'PYTHON' ? prefix.includes('#') : prefix.includes('//')) return [];
+        return [
+          ...guest.parameters.map(param => ({
+            label: param.name, kind: CompletionItemKind.Variable, detail: 'HOST parameter · INT',
+          })),
+          ...guestKeywords[guest.language].map(label => ({ label, kind: CompletionItemKind.Keyword })),
+        ];
+      }
       if (this.ignored(offset) || /\/\/|;/.test(prefix)) return [];
       const call = /\bCALL\s+[\w.]*$/.test(prefix);
-      const entries: CompletionItem[] = /^\s*\w*$/.test(prefix) ? plusCatalog.map(entry => ({
-        label: entry.label, kind: CompletionItemKind.Snippet, detail: entry.description,
-        insertText: snippets ? entry.snippet : snippetExample(entry.snippet!),
-        insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
-      })) : [];
+      const skip = /^\s*HOST\s+[\w+]*$/.test(prefix) ? 'HOST ' : '';
+      const entries: CompletionItem[] = skip || /^\s*\w*$/.test(prefix) ? plusCatalog
+        .filter(entry => entry.label.startsWith(skip))
+        .map(entry => ({
+          label: entry.label.slice(skip.length), kind: CompletionItemKind.Snippet, detail: entry.description,
+          insertText: (snippets ? entry.snippet! : snippetExample(entry.snippet!)).slice(skip.length),
+          insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+        })) : [];
+      if (skip) return entries;
+      const expression = hostExpression(prefix);
+      if (expression !== undefined && /^\w*$/.test(expression)) {
+        const suffix = this.doc.getText(Range.create(position, Position.create(position.line + 1, 0)));
+        for (const host of this.analysis.hosts ?? []) {
+          const args = host.parameters.map((_, i) => '${' + (i + 1) + ':0}').join(', ');
+          const snippet = host.name + (/^\s*\(/.test(suffix) ? '' : '(' + args + ')');
+          entries.push({ label: host.name, detail: host.signature, kind: CompletionItemKind.Function,
+            insertText: snippets ? snippet : snippetExample(snippet),
+            insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText });
+        }
+      }
       for (const site of this.analysis.sites ?? []) {
-        if (site.definition && !site.scope && site.kind !== 'label' && (site.kind === 'procedure') === call) {
+        if (site.definition && !site.scope && site.kind !== 'label' && site.kind !== 'host'
+          && (site.kind === 'procedure') === call) {
           entries.push({ label: site.name, detail: site.detail,
             kind: call ? CompletionItemKind.Function : CompletionItemKind.Variable });
         }
@@ -124,7 +175,8 @@ export class SpfDocument {
       const start = match.index!;
       const end = start + match[0].length;
       if (position.character < start || position.character > end) continue;
-      const key = match[0].replace(/#?\d+$/, '').toUpperCase();
+      let key = match[0].replace(/#?\d+$/, '').toUpperCase();
+      if (this.plus && key === 'HOST') key += ' ' + line.trim().split(/\s+/)[1]?.replace('C++', 'CPP');
       const entry = (this.plus ? plusCatalog : catalog(this.dialect)).find(item => item.label === key);
       if (!entry) break;
       let value = '**' + entry.label + '** · ' + (this.plus ? 'SPF+' : this.dialect.toUpperCase()) + '\n\n' + entry.description;
@@ -182,7 +234,7 @@ export class SpfDocument {
     for (const site of this.analysis.sites ?? []) {
       if (!site.definition) continue;
       const range = this.range(site);
-      const kind = site.kind === 'procedure' ? SymbolKind.Function :
+      const kind = site.kind === 'procedure' || site.kind === 'host' ? SymbolKind.Function :
         site.kind === 'constant' ? SymbolKind.Constant : SymbolKind.Variable;
       symbols.push(DocumentSymbol.create(this.doc.getText(range), site.kind, kind, range, range));
     }

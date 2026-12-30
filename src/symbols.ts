@@ -6,7 +6,7 @@ import { maxLength } from './sections';
 
 export interface Site extends Span {
   name: string;
-  kind: 'point' | 'job' | 'alias' | 'constant' | 'procedure' | 'parameter' | 'label';
+  kind: 'point' | 'job' | 'alias' | 'constant' | 'procedure' | 'host' | 'parameter' | 'label';
   definition: boolean;
   scope?: string;
   detail?: string;

@@ -134,7 +134,7 @@ test token and confirm that the old credential is rejected.
 
 ## Update the parsers
 
-The bundled parsers come from `tree-sitter-siasun` revision `d028a51e2964f324ee7cfe4e2333a9be8af7c126` under `../treesitter4robotcode/vendors/tree-sitter-siasun`. The RC4, RC5, job and SPF+ grammars use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
+The bundled SPF+ parser comes from `tree-sitter-siasun` revision `c69493e19d9fb72413ddde0ff7cfb0c12204879d` (`spf-hosts-v1`) under `../treesitter4robotcode/vendors/tree-sitter-siasun`. RC4, RC5 and job grammars are unchanged from `d028a51`. All four grammars use ABI 14. The [parser license](../parsers/LICENSE) and the web-tree-sitter runtime license ship with the VSIX.
 
 Only maintainers updating the grammars need that checkout and Clang with WebAssembly support and LLD. Run `npm run build:parsers` from this folder. The script uses the generated C sources and was tested with Clang 19. Set `CLANG` to choose another executable. Update the revision above, verify the fixtures and snippets, and review all four WASM files before committing a grammar change.
 

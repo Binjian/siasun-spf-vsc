@@ -3,7 +3,7 @@
   "brackets": [["[", "]"], ["(", ")"]],
   "autoClosingPairs": [["[", "]"], ["(", ")"], ["\"", "\""]],
   "indentationRules": {
-    "increaseIndentPattern": "^\\s*(?:(?:PROC|IF|ELSEIF|ELSE|REPEAT|WHILE|FOR)\\b[^:]*)$",
-    "decreaseIndentPattern": "^\\s*(?:ENDPROC|ENDIF|ELSEIF|ELSE|ENDREPEAT|ENDWHILE|ENDFOR)\\b"
+    "increaseIndentPattern": "^\\s*(?:HOST\\b.*|(?:PROC|IF|ELSEIF|ELSE|REPEAT|WHILE|FOR)\\b[^:]*)$",
+    "decreaseIndentPattern": "^\\s*(?:ENDHOST|ENDPROC|ENDIF|ELSEIF|ELSE|ENDREPEAT|ENDWHILE|ENDFOR)\\b"
   }
 }

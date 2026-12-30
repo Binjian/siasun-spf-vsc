@@ -6,7 +6,7 @@ import { inferDialect } from './inference';
 import { rewriteInstructions } from './rewrite';
 import { instructions, maxLength } from './sections';
 import { indexJob, indexNative, Site } from './symbols';
-import { indexPlus } from './plus';
+import { HostBlock, indexPlus } from './plus';
 
 export { maxLength };
 
@@ -23,6 +23,7 @@ export interface Analysis {
   labels: Label[];
   ignored: Span[];
   sites?: Site[];
+  hosts?: HostBlock[];
   jobIssues?: Issue[];
   indirect?: Set<string>;
 }
@@ -127,7 +128,7 @@ export async function createAnalyzer() {
           message: node.isMissing ? 'Expected ' + node.type + '.' : 'Invalid SPF+ statement or unmatched block.' });
         if (result.issues.length === 100) break;
       }
-      indexPlus(tree.rootNode, result, profileNames);
+      indexPlus(tree.rootNode, result, profileNames, text);
       return result;
     } finally {
       tree.delete();

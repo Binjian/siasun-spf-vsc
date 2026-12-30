@@ -65,6 +65,7 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.equal(capabilities.referencesProvider, true);
   assert.ok(capabilities.completionProvider.triggerCharacters.includes(' '));
   assert.ok(capabilities.signatureHelpProvider.triggerCharacters.includes('='));
+  for (const trigger of ['(', ',']) assert.ok(capabilities.signatureHelpProvider.triggerCharacters.includes(trigger));
   assert.equal(capabilities.renameProvider.prepareProvider, true);
   for (const feature of ['completion', 'hover', 'definition', 'documentSymbol', 'documentFormatting', 'documentRangeFormatting']) {
     assert.ok(capabilities[feature + 'Provider'], feature);
@@ -190,6 +191,49 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.equal((await navigate(plus, 2, 3))[0].range.start.line, 0);
   assert.equal(await rpc.sendRequest('siasunSpf/rewriteDialect', { uri: plus, version: 1, from: 'rc5', options }), null);
   assert.deepEqual(await rpc.sendRequest('textDocument/formatting', { textDocument: { uri: plus }, options }), []);
+
+  for (const dialect of ['rc4', 'rc5']) {
+    const uri = 'file:///jobs/hosts-' + dialect + '.spfplus';
+    const textDocument = { uri };
+    settings.set(uri, { dialect, diagnostics: true });
+    const register = dialect === 'rc4' ? 'I1' : 'I[1]';
+    const prefix = register + ' = ';
+    const guests = [
+      ['PYTHON', 'return x + y', 'elif'], ['RUST', 'x + y', 'let'],
+      ['C', 'return x + y;', 'sizeof'], ['C++', 'return x + y;', 'constexpr'],
+    ];
+    const lines = guests.flatMap(([tag, body], i) => [
+      'HOST ' + tag + ' sum' + i + '(x: INT, y: INT) -> INT',
+      '    ' + body, 'ENDHOST', prefix + 'sum' + i + '(1, 2)',
+    ]);
+    const opened = nextIssues(uri);
+    await rpc.sendNotification('textDocument/didOpen', {
+      textDocument: { uri, version: 1, languageId: 'siasun-spf-plus', text: lines.join('\r\n') },
+    });
+    assert.deepEqual(await opened, { uri, version: 1, diagnostics: [] });
+    assert.deepEqual(await rpc.sendRequest('textDocument/formatting', { textDocument, options }), []);
+    for (const [i, [, , keyword]] of guests.entries()) {
+      const call = { line: 4 * i + 3, character: prefix.length };
+      const send = (method, position = call) => rpc.sendRequest('textDocument/' + method, { textDocument, position });
+      assert.equal((await send('definition'))[0].range.start.line, 4 * i);
+      assert.equal((await send('hover')).contents.value, lines[4 * i]);
+      const signature = await send('signatureHelp', { ...call, character: lines[call.line].indexOf('2)') });
+      assert.equal(signature.activeParameter, 1);
+      assert.equal(signature.signatures[0].label, lines[4 * i]);
+      assert.ok((await send('completion')).some(item => item.insertText === 'sum' + i + '(0, 0)'));
+      const guest = await send('completion', { line: 4 * i + 1, character: 4 });
+      assert.ok(guest.some(item => item.label === keyword));
+      assert.ok(!guest.some(item => item.label === 'CALL'));
+    }
+    const changed = nextIssues(uri);
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument: { uri, version: 2 }, contentChanges: [{ text: lines.join('\n').replace('sum0(1, 2)', 'sum0(1)') }],
+    });
+    const issues = await changed;
+    assert.equal(issues.version, 2);
+    assert.match(issues.diagnostics[0].message, /Expected 2 arguments for HOST sum0/);
+    assert.deepEqual(issues.diagnostics[0].range.start, { line: 3, character: prefix.length });
+  }
 
   await rpc.sendRequest('shutdown');
   const exited = once(server, 'exit');
