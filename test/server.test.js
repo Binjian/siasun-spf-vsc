@@ -122,6 +122,11 @@ test('stdio server keeps settings, incremental edits and diagnostics scoped to e
   assert.deepEqual(await prepare({}), { dialect: 'rc5', edits: [] });
   assert.deepEqual((await prepare({ options })).edits.map(edit => edit.newText), [' ', ' ']);
   assert.equal(await prepare({ version: 1, options }), null);
+  const inspect = params => rpc.sendRequest('siasunSpf/guidanceInfo', { ...snapshot, dialect: 'rc5', ...params });
+  assert.deepEqual(await inspect({}), { labels: ['a🤖'] });
+  assert.match((await inspect({ candidate: 'NOP\nGOTO "missing"\nEND' })).issue, /No matching label/);
+  assert.deepEqual(await inspect({}), { labels: ['a🤖'] });
+  assert.equal(await inspect({ version: 1 }), null);
   const failed = await rpc.sendRequest('siasunSpf/rewriteDialect', {
     uri: legacy, version: 1, from: 'rc4', options, includeDetails: true,
   });

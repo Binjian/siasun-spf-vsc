@@ -166,6 +166,16 @@ connection.onDocumentRangeFormatting(({ textDocument, options, range }) =>
 // Opening a file determines its settings. These requests use the synchronized
 // snapshot directly, without waiting for workspace/configuration to return.
 interface Snapshot { uri: string; version: number }
+// Inspect proposed text without changing the live document or its diagnostics.
+connection.onRequest('siasunSpf/guidanceInfo', ({ uri, version, dialect, candidate }: Snapshot & {
+  dialect: Dialect; candidate?: string;
+}) => {
+  const doc = documents.get(uri);
+  if (!doc || doc.version !== version || doc.languageId === plusId ||
+      (dialect !== 'rc4' && dialect !== 'rc5') || (candidate !== undefined && typeof candidate !== 'string')) return null;
+  const { labels, issues } = analyzer.analyze(candidate ?? doc.getText(), dialect);
+  return { labels: labels.filter(label => label.definition).map(label => label.name), issue: issues[0]?.message };
+});
 connection.onRequest('siasunSpf/prepareDocument', ({ uri, version, options }: Snapshot & { options?: FormatOptions }) => {
   const doc = documents.get(uri);
   if (!doc || doc.version !== version || doc.languageId === plusId) return null;
